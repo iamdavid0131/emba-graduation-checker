@@ -1,4 +1,4 @@
-import { RULES } from "./data.js?v=19";
+import { RULES } from "./data.js?v=20";
 
 // ── 顏色常數 ──────────────────────────────────────────────────
 const C = {
@@ -81,7 +81,7 @@ function pill(ctx, x, y, label, ok) {
 // ── 主繪圖函式 ────────────────────────────────────────────────
 export function exportInfographic(state, analyze) {
   const r   = analyze();
-  const W   = 820, H = 1186;
+  const W   = 820, H = 1134;
   const PAD = 36;
 
   const canvas = document.createElement("canvas");
@@ -197,8 +197,6 @@ export function exportInfographic(state, analyze) {
     { label: "核心科目（門）", done: r.coreCount,      total: r.coreNeed },
     { label: `${state.track ?? "?"}組專業（門）`, done: r.specCount, total: r.specNeed },
     { label: "其他選修（門）", done: r.freeCount, total: r.freeNeed },
-    { label: "選修合計（門）", done: r.electiveCount,  total: r.electiveCountNeed },
-    { label: "選修合計（學分）",done: r.electiveCredits,total: r.electiveCreditsNeed },
   ];
 
   const LW = 150, barX = PAD + LW + 8, barW = BW - LW - 70;

@@ -946,8 +946,9 @@ mark.rv-hl {
 .track-card .track-btn.active::before { content: "✓ "; }
 
 /* ── 選修結論 ───────────────────────────────────────────────── */
+.elective-note { margin-bottom: 1.1rem; font-size: .8rem; line-height: 1.6; color: var(--muted); }
 .elective-summary {
-  margin-bottom: 1rem; padding: .7rem .85rem; border-radius: 10px;
+  margin-bottom: .6rem; padding: .7rem .85rem; border-radius: 10px;
   background: #fffbeb; color: #92400e; font-size: .92rem; font-weight: 700;
 }
 .elective-summary.is-complete { background: #d1fae5; color: #065f46; }

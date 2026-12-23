@@ -2,10 +2,10 @@ import {
   TRACKS, REQUIRED_COURSES, CORE_COURSES,
   SPECIALTY_COURSES, COMMON_COURSES, REMEDIAL_COURSES, RULES,
   NEW_COURSES, SCHEDULE, TERM,
-} from "./data.js?v=19";
-import { exportInfographic } from "./export.js?v=19";
-import { initReviews, openCourse, ratingText } from "./reviews-ui.js?v=19";
-import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=19";
+} from "./data.js?v=20";
+import { exportInfographic } from "./export.js?v=20";
+import { initReviews, openCourse, ratingText } from "./reviews-ui.js?v=20";
+import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=20";
 
 // ── State ─────────────────────────────────────────────────────
 let state = {
@@ -326,6 +326,9 @@ function render() {
     ? `選修還差 ${r.electiveGap} 門：${gaps.join("、")}`
     : "選修條件已全部達成";
   summary.classList.toggle("is-complete", !gaps.length);
+  // 合計只用文字呈現；畫成進度條會和上面各項的缺口重複
+  document.getElementById("elective-note").textContent =
+    `選修已修 ${r.electiveCount} 門、${r.electiveCredits} 學分：${electiveNote}`;
 
   document.getElementById("prog-bars").innerHTML = [
     progressBar(r.nonThesisDone,   r.nonThesisNeed,          "必修學科"),
@@ -334,9 +337,6 @@ function render() {
     progressBar(r.specCount,       r.specNeed,               `${trackName}專業（門）`, "", r.specGap),
     progressBar(r.freeCount,       r.freeNeed,               "其他選修（門）",
       "共同科目、他組專業，以及超過門檻的核心和本組專業", r.freeGap),
-    progressBar(r.electiveCount,   r.electiveCountNeed,      "選修合計（門）",
-      electiveNote),
-    progressBar(r.electiveCredits, r.electiveCreditsNeed,    "選修合計（學分）"),
   ].join("");
 
   // ── Checklist pills in summary
