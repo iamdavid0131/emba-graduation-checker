@@ -1,11 +1,11 @@
 import {
   TRACKS, REQUIRED_COURSES, CORE_COURSES,
   SPECIALTY_COURSES, COMMON_COURSES, REMEDIAL_COURSES, RULES,
-  NEW_COURSES, SCHEDULE, TERM, scheduleHtml,
-} from "./data.js?v=18";
-import { exportInfographic } from "./export.js?v=18";
-import { initReviews } from "./reviews-ui.js?v=18";
-import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=18";
+  NEW_COURSES, SCHEDULE, TERM,
+} from "./data.js?v=19";
+import { exportInfographic } from "./export.js?v=19";
+import { initReviews, openCourse, ratingText } from "./reviews-ui.js?v=19";
+import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=19";
 
 // ── State ─────────────────────────────────────────────────────
 let state = {
@@ -101,6 +101,16 @@ function analyze() {
   const electiveCount   = coreCount + specAllCount + commonCount;
   const electiveCredits = electiveCount * RULES.creditPerElective;
 
+  // 其他選修：共同 + 他組專業 + 超過門檻的核心與本組專業，補滿 12 門所需的其餘門數
+  const otherSpecCount = specAllCount - specCount;
+  const freeNeed  = RULES.electiveCourses - RULES.coreMin - RULES.specialtyMin;
+  const freeTotal = commonCount + otherSpecCount
+    + Math.max(0, coreCount - RULES.coreMin) + Math.max(0, specCount - RULES.specialtyMin);
+  const freeCount = Math.min(freeTotal, freeNeed);
+  const coreGap = Math.max(0, RULES.coreMin - coreCount);
+  const specGap = Math.max(0, RULES.specialtyMin - specCount);
+  const freeGap = freeNeed - freeCount;
+
   const totalDone = reqCreditsDone + electiveCredits;
   const totalNeed = RULES.requiredCredits + RULES.electiveCredits;
 
@@ -111,10 +121,11 @@ function analyze() {
     coreCount,      coreNeed: RULES.coreMin,
     specCount,      specNeed: RULES.specialtyMin,   // 自己組別門數
     specAllCount,                                   // 所有已勾專業門數
-    commonCount,
+    commonCount, otherSpecCount,
+    freeCount, freeNeed, coreGap, specGap, freeGap,
     electiveCount,   electiveCountNeed: RULES.electiveCourses,
     electiveCredits, electiveCreditsNeed: RULES.electiveCredits,
-    electiveGap: Math.max(0, RULES.electiveCourses - electiveCount),
+    electiveGap: coreGap + specGap + freeGap,       // 真正還要修的門數
     totalDone, totalNeed,
     ethicsDone:    state.ethicsDone,
     certSubmitted: state.certSubmitted,
@@ -124,7 +135,6 @@ function analyze() {
 
 // ── Charts ────────────────────────────────────────────────────
 let donutChart = null;
-let barChart   = null;
 
 function initCharts() {
   const donutCtx = document.getElementById("donut-chart").getContext("2d");
@@ -144,28 +154,6 @@ function initCharts() {
     },
   });
 
-  const barCtx = document.getElementById("bar-chart").getContext("2d");
-  barChart = new Chart(barCtx, {
-    type: "bar",
-    data: {
-      labels: ["必修學科", "碩士論文", "核心科目", "專業科目", "共同選修"],
-      datasets: [
-        { label: "已達成", data: [0,0,0,0,0], backgroundColor: "#6366f1", borderRadius: 6 },
-        { label: "尚缺",   data: [6,6,4,3,0], backgroundColor: "#e2e8f0", borderRadius: 6 },
-      ],
-    },
-    options: {
-      indexAxis: "y",
-      scales: {
-        x: { stacked: true, display: false },
-        y: { stacked: true, grid: { display: false }, ticks: { font: { size: 12 } } },
-      },
-      plugins: { legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 12 } } },
-        tooltip: { callbacks: { label: ctx => ` ${ctx.raw} 門/學分` } }
-      },
-      animation: { duration: 600 },
-    },
-  });
 }
 
 function updateCharts(r) {
@@ -173,28 +161,6 @@ function updateCharts(r) {
   donutChart.data.datasets[0].data = [r.totalDone, Math.max(0, r.totalNeed - r.totalDone)];
   donutChart.update();
 
-  // Bar – values in "equivalent units" (門 for core/spec, 學分 for others)
-  const nonThesisMax = 6, thesisMax = 6, coreMax = 4, specMax = 3;
-  const commonDone = state.common.size;
-  const commonMax  = RULES.electiveCourses - RULES.coreMin - RULES.specialtyMin;
-
-  const done = [
-    Math.min(r.nonThesisDone, nonThesisMax),
-    Math.min(r.reqCreditsDone - r.nonThesisDone, thesisMax),
-    Math.min(r.coreCount, coreMax),
-    Math.min(r.specCount, specMax),
-    Math.min(commonDone, commonMax),
-  ];
-  const need = [
-    Math.max(0, nonThesisMax - done[0]),
-    Math.max(0, thesisMax    - done[1]),
-    Math.max(0, coreMax      - done[2]),
-    Math.max(0, specMax      - done[3]),
-    Math.max(0, commonMax    - done[4]),
-  ];
-  barChart.data.datasets[0].data = done;
-  barChart.data.datasets[1].data = need;
-  barChart.update();
 }
 
 // ── Render helpers ────────────────────────────────────────────
@@ -221,60 +187,54 @@ function progressBar(done, total, label, note = "", gap = null) {
     </div>`;
 }
 
-// ── 本學期開課資訊（點標籤展開時間、老師、教室）──────────────
-function scheduleParts(name) {
-  if (!SCHEDULE[name]) return { button: "", detail: "" };
-  return {
-    button: `<button type="button" class="sched-btn" aria-expanded="false" aria-label="${name} 上課時間與老師">${TERM} ▾</button>`,
-    detail: `<div class="sched-detail" hidden>${scheduleHtml(name)}</div>`,
-  };
-}
-
-function onScheduleClick(e) {
-  const detail = e.target.closest(".sched-detail");
-  if (detail) { e.preventDefault(); return; }   // 點資訊區不要動到勾選
-  const btn = e.target.closest(".sched-btn");
-  if (!btn) return;
-  e.preventDefault();
-  const panel = btn.closest(".course-item").querySelector(".sched-detail");
-  panel.hidden = !panel.hidden;
-  btn.setAttribute("aria-expanded", String(!panel.hidden));
-  btn.textContent = `${TERM} ${panel.hidden ? "▾" : "▴"}`;
+// ── 課程項目：左側方框勾選已修，點課名開啟課程卡 ────────────
+function courseItem({ id, name, checked, attrs, badges = "" }) {
+  const rating = ratingText(name);
+  return `
+    <div class="course-item course-split ${checked ? "is-done" : ""}" data-id="${id}">
+      <label class="course-check">
+        <input type="checkbox" id="${id}" ${attrs} aria-label="已修 ${name}" ${checked ? "checked" : ""}>
+        <span class="check-icon"></span>
+      </label>
+      <button type="button" class="course-open" data-course="${name}" aria-haspopup="dialog">
+        <span class="course-name">${name}</span>
+        <span class="course-rating" data-rating="${name}">${rating}</span>
+        ${badges}
+        ${SCHEDULE[name] ? `<span class="term-badge">${TERM}</span>` : ""}
+        <span class="course-arrow" aria-hidden="true">›</span>
+      </button>
+    </div>`;
 }
 
 // ── Build Course Section ──────────────────────────────────────
 function buildCourseSection(category, courses, stateSet, idPrefix) {
-  return courses.map(name => {
-    const id    = `${idPrefix}_${name}`;
-    const checked = stateSet.has(name) ? "checked" : "";
-    const newBadge = NEW_COURSES.has(name) ? `<span class="new-badge">NEW</span>` : "";
-    const sched = scheduleParts(name);
-    return `
-      <label class="course-item ${stateSet.has(name) ? "is-done" : ""}" data-id="${id}">
-        <input type="checkbox" id="${id}" data-cat="${category}" data-name="${name}" ${checked}>
-        <span class="check-icon"></span>
-        <span class="course-name">${name}</span>
-        ${newBadge}
-        ${sched.button}
-        ${sched.detail}
-      </label>`;
-  }).join("");
+  return courses.map(name => courseItem({
+    id: `${idPrefix}_${name}`,
+    name,
+    checked: stateSet.has(name),
+    attrs: `data-cat="${category}" data-name="${name}"`,
+    badges: NEW_COURSES.has(name) ? `<span class="new-badge">NEW</span>` : "",
+  })).join("");
+}
+
+// 補修科目沒有評價，整列都可勾選
+function buildRemedialSection() {
+  return REMEDIAL_COURSES.map(name => `
+    <label class="course-item ${state.remedial.has(name) ? "is-done" : ""}">
+      <input type="checkbox" data-cat="remedial" data-name="${name}" ${state.remedial.has(name) ? "checked" : ""}>
+      <span class="check-icon"></span>
+      <span class="course-name">${name}</span>
+    </label>`).join("");
 }
 
 function buildRequiredSection() {
-  return REQUIRED_COURSES.map(c => {
-    const checked = state.required.has(c.id) ? "checked" : "";
-    const sched = scheduleParts(c.name);
-    return `
-      <label class="course-item req-item ${state.required.has(c.id) ? "is-done" : ""}" data-id="req_${c.id}">
-        <input type="checkbox" id="req_${c.id}" data-cat="required" data-cid="${c.id}" ${checked}>
-        <span class="check-icon"></span>
-        <span class="course-name">${c.name}</span>
-        <span class="credit-badge">${c.credits} 學分</span>
-        ${sched.button}
-        ${sched.detail}
-      </label>`;
-  }).join("");
+  return REQUIRED_COURSES.map(c => courseItem({
+    id: `req_${c.id}`,
+    name: c.name,
+    checked: state.required.has(c.id),
+    attrs: `data-cat="required" data-cid="${c.id}"`,
+    badges: `<span class="credit-badge">${c.credits} 學分</span>`,
+  })).join("");
 }
 
 // ── Recommendations ───────────────────────────────────────────
@@ -351,14 +311,31 @@ function render() {
   document.getElementById("card-courses").className= "stat-card " + (allElecCountDone ? "card-ok" : "card-ng");
 
   // ── Progress bars
-  const electiveNote = `核心 ${r.coreCount} 門 ＋ 專業 ${r.specAllCount} 門 ＋ 共同 ${r.commonCount} 門`;
+  const trackName = state.track ? `${state.track}組` : "本組";
+  const electiveNote = [
+    `核心 ${r.coreCount} 門`,
+    state.track ? `${trackName}專業 ${r.specCount} 門` : "",
+    r.otherSpecCount ? `${state.track ? "他組專業" : "專業"} ${r.otherSpecCount} 門` : "",
+    `共同 ${r.commonCount} 門`,
+  ].filter(Boolean).join(" ＋ ");
+
+  const gaps = [["核心", r.coreGap], [`${trackName}專業`, r.specGap], ["其他選修", r.freeGap]]
+    .filter(([, n]) => n > 0).map(([label, n]) => `${label} ${n} 門`);
+  const summary = document.getElementById("elective-summary");
+  summary.textContent = gaps.length
+    ? `選修還差 ${r.electiveGap} 門：${gaps.join("、")}`
+    : "選修條件已全部達成";
+  summary.classList.toggle("is-complete", !gaps.length);
+
   document.getElementById("prog-bars").innerHTML = [
     progressBar(r.nonThesisDone,   r.nonThesisNeed,          "必修學科"),
     progressBar(Math.min(r.reqCreditsDone - r.nonThesisDone, 6), 6, "碩士論文"),
-    progressBar(r.coreCount,       r.coreNeed,               "核心科目（門）"),
-    progressBar(r.specCount,       r.specNeed,               `${state.track ?? "?"}組專業（門）`),
+    progressBar(r.coreCount,       r.coreNeed,               "核心科目（門）", "", r.coreGap),
+    progressBar(r.specCount,       r.specNeed,               `${trackName}專業（門）`, "", r.specGap),
+    progressBar(r.freeCount,       r.freeNeed,               "其他選修（門）",
+      "共同科目、他組專業，以及超過門檻的核心和本組專業", r.freeGap),
     progressBar(r.electiveCount,   r.electiveCountNeed,      "選修合計（門）",
-      electiveNote, r.electiveGap),
+      electiveNote),
     progressBar(r.electiveCredits, r.electiveCreditsNeed,    "選修合計（學分）"),
   ].join("");
 
@@ -447,7 +424,7 @@ function buildDOM() {
 
   // Remedial
   document.getElementById("list-remedial").innerHTML =
-    buildCourseSection("remedial", REMEDIAL_COURSES, state.remedial, "remedial");
+    buildRemedialSection();
 }
 
 function renderSpecialty() {
@@ -538,7 +515,10 @@ document.addEventListener("DOMContentLoaded", () => {
   initReset();
 
   document.addEventListener("change", onCourseChange);
-  document.addEventListener("click", onScheduleClick);
+  document.addEventListener("click", e => {
+    const btn = e.target.closest(".course-open");
+    if (btn) openCourse(btn.dataset.course);
+  });
   render();
   initReviews();
   initCloud({

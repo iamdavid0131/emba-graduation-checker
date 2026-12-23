@@ -7,7 +7,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 
@@ -76,6 +76,7 @@
     <!-- Progress bars -->
     <section class="card">
       <h2 class="card-title">分項進度</h2>
+      <p id="elective-summary" class="elective-summary"></p>
       <div id="prog-bars"></div>
     </section>
 
@@ -137,6 +138,8 @@
         <button class="tab-btn" data-tab="misc">補修 ／ 口試前</button>
       </div>
 
+      <p class="course-help">點左邊方框勾選已修，點課名看上課時間與評價</p>
+
       <!-- Required -->
       <div id="pane-required" class="tab-pane active">
         <p class="pane-note">應修 12 學分（必修學科 6 學分 ＋ 碩士論文 6 學分）</p>
@@ -182,14 +185,6 @@
       </div>
     </section>
 
-    <!-- Bar chart -->
-    <section class="card">
-      <h2 class="card-title">各類別進度</h2>
-      <div class="bar-wrap">
-        <canvas id="bar-chart"></canvas>
-      </div>
-    </section>
-
   </div>
 
 </main>
@@ -212,11 +207,23 @@
   </div>
 </section>
 
+<!-- ─── 課程卡（點課名開啟）──────────────────────────────────── -->
+<dialog id="course-sheet" class="course-sheet" aria-labelledby="sheet-title">
+  <div class="sheet-head">
+    <div>
+      <h2 id="sheet-title"></h2>
+      <p id="sheet-rating"></p>
+    </div>
+    <button type="button" id="sheet-close" class="sheet-close" aria-label="關閉">✕</button>
+  </div>
+  <div id="sheet-body" class="sheet-body"></div>
+</dialog>
+
 <footer class="site-footer">
   <p>依據「畢業條件自我勾稽表」(111.5 版)　／　進度存於本機瀏覽器；使用學號存檔時會同步到雲端</p>
   <p class="footer-author">網頁製作：114 財金 陳家祥</p>
 </footer>
 
-<script type="module" src="app.js?v=18"></script>
+<script type="module" src="app.js?v=19"></script>
 </body>
 </html>

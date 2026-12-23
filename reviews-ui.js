@@ -2,11 +2,11 @@ import {
   REQUIRED_COURSES, CORE_COURSES,
   SPECIALTY_COURSES, COMMON_COURSES, COURSE_INSTRUCTORS,
   SCHEDULE, TERM, scheduleHtml,
-} from './data.js?v=18';
+} from './data.js?v=19';
 import {
   fetchReviewStats, fetchCourseReviews, submitReview,
   deleteReview, updateReview, saveToken, getTokens,
-} from './reviews.js?v=18';
+} from './reviews.js?v=19';
 
 // ── 課程分組 ──────────────────────────────────────────────────
 const GROUPS = [
@@ -26,6 +26,7 @@ let _courseCache   = {};   // 完整評價快取：{courseName: [{...}]}
 let _courseLoading = new Set();  // 正在載入的課程
 let _showAllKey    = new Set();  // "courseName|||instructor" → 展開全部
 let _expanded      = null;
+let _sheet         = null;       // 課程卡目前顯示的課程
 let _loading       = true;
 let _query         = '';
 let _editingId     = null;  // 正在編輯的評價 id
@@ -159,7 +160,9 @@ function instructorSectionHtml(courseName, instructor) {
 }
 
 function courseScheduleHtml(name) {
-  if (!SCHEDULE[name]) return '';
+  if (!SCHEDULE[name]) {
+    return `<div class="rv-sched rv-sched-none">${TERM} 課表沒有列出這門課</div>`;
+  }
   return `
     <div class="rv-sched">
       <div class="rv-sched-title">${TERM} 開課資訊</div>
@@ -246,15 +249,15 @@ function courseHtml(name) {
     </div>`;
 }
 
-// ── 主渲染 ────────────────────────────────────────────────────
-function render() {
-  const el = document.getElementById('rv-container');
-  if (!el) return;
+// 課程清單上的評分，例如「★4.5（3）」
+export function ratingText(name) {
+  const { avg, count } = overallStats(name);
+  return count ? `★${avg.toFixed(1)}（${count}）` : '';
+}
 
-  if (_loading) {
-    el.innerHTML = '<div class="rv-loading">⏳ 載入評價中…</div>';
-    return;
-  }
+// ── 主渲染 ────────────────────────────────────────────────────
+function listHtml() {
+  if (_loading) return '<div class="rv-loading">⏳ 載入評價中…</div>';
 
   const q = _query.toLowerCase();
   const filtered = GROUPS.map(g => ({
@@ -263,17 +266,87 @@ function render() {
   })).filter(g => g.courses.length);
 
   if (q && !filtered.length) {
-    el.innerHTML = `<p class="rv-empty" style="padding:2rem;text-align:center">找不到「${_query}」相關課程</p>`;
-    return;
+    return `<p class="rv-empty" style="padding:2rem;text-align:center">找不到「${esc(_query)}」相關課程</p>`;
   }
-
-  el.innerHTML = filtered.map(g => `
+  return filtered.map(g => `
     <div class="rv-group">
       <h3 class="rv-group-title">${g.label}</h3>
       ${g.courses.map(courseHtml).join('')}
     </div>`).join('');
+}
 
+function renderSheet() {
+  const { avg, count } = overallStats(_sheet);
+  document.getElementById('sheet-title').textContent = _sheet ?? '';
+  document.getElementById('sheet-rating').textContent =
+    count ? `★ ${avg.toFixed(1)}，共 ${count} 則評價` : _loading ? '' : '尚無評價';
+  document.getElementById('sheet-body').innerHTML = _sheet ? panelHtml(_sheet) : '';
+}
+
+// 重繪時保留還沒送出的內容（新評價與編輯中的評價）
+const DRAFT_FIELDS = '.rv-nick-in, .rv-instr-sel, .rv-instr-in, .rv-comment-in, .rv-edit-comment';
+const STAR_ROWS    = '.rv-star-row, .rv-edit-star-row';
+
+function draftKey(el) {
+  const place = el.closest('#course-sheet') ? 'sheet' : 'list';
+  return [place, el.classList[0], el.dataset.course ?? el.dataset.id].join('|');
+}
+
+function takeDrafts() {
+  const drafts = new Map();
+  document.querySelectorAll(DRAFT_FIELDS).forEach(el => drafts.set(draftKey(el), el.value));
+  document.querySelectorAll(STAR_ROWS).forEach(el => drafts.set(draftKey(el), el.dataset.v));
+  return drafts;
+}
+
+function restoreDrafts(drafts) {
+  document.querySelectorAll(DRAFT_FIELDS).forEach(el => {
+    const v = drafts.get(draftKey(el));
+    if (v) el.value = v;
+  });
+  document.querySelectorAll(STAR_ROWS).forEach(row => {
+    const v = drafts.get(draftKey(row));
+    if (!v) return;
+    row.dataset.v = v;
+    row.querySelectorAll('.rv-s').forEach((s, i) => s.classList.toggle('active', i < +v));
+  });
+}
+
+function render({ keepDrafts = true } = {}) {
+  const drafts = keepDrafts ? takeDrafts() : new Map();
+  document.getElementById('rv-container').innerHTML = listHtml();
+  renderSheet();
+  restoreDrafts(drafts);
+  document.querySelectorAll('.course-rating').forEach(el => {
+    el.textContent = ratingText(el.dataset.rating);
+  });
   bindEvents();
+}
+
+async function loadCourse(name) {
+  if (_courseCache[name] || _courseLoading.has(name)) return;
+  _courseLoading.add(name);
+  render(); // 顯示 loading 狀態
+  _courseCache[name] = await fetchCourseReviews(name);
+  _courseLoading.delete(name);
+}
+
+// ── 課程卡 ────────────────────────────────────────────────────
+export async function openCourse(name) {
+  _sheet     = name;
+  _editingId = null;
+  render();
+  document.getElementById('course-sheet').showModal();
+  document.getElementById('sheet-body').scrollTop = 0;
+  await loadCourse(name);
+  render();
+}
+
+function initSheet() {
+  const sheet = document.getElementById('course-sheet');
+  document.getElementById('sheet-close').addEventListener('click', () => sheet.close());
+  sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });  // 點背景關閉
+  sheet.addEventListener('close', () => { _sheet = null; _editingId = null; render(); });
 }
 
 // ── 事件綁定 ──────────────────────────────────────────────────
@@ -291,14 +364,8 @@ function bindEvents() {
 
       _expanded = name;
 
-      if (!_courseCache[name] && !_courseLoading.has(name)) {
-        _courseLoading.add(name);
-        render(); // 顯示 loading 狀態
-        _courseCache[name] = await fetchCourseReviews(name);
-        _courseLoading.delete(name);
-      }
-
-      if (_expanded === name) render();
+      await loadCourse(name);
+      render();
     });
   });
 
@@ -333,13 +400,14 @@ function bindEvents() {
   document.querySelectorAll('.rv-submit-btn').forEach(btn => {
     btn.addEventListener('click', async e => {
       e.stopPropagation();
-      const name = btn.dataset.course;
+      const name  = btn.dataset.course;
+      const panel = btn.closest('.rv-panel');   // 清單與課程卡可能同時顯示同一門課
 
-      const nickEl    = document.querySelector(`.rv-nick-in[data-course="${name}"]`);
-      const starRow   = document.querySelector(`.rv-star-row[data-course="${name}"]`);
-      const commentEl = document.querySelector(`.rv-comment-in[data-course="${name}"]`);
-      const instrSel  = document.querySelector(`.rv-instr-sel[data-course="${name}"]`);
-      const instrIn   = document.querySelector(`.rv-instr-in[data-course="${name}"]`);
+      const nickEl    = panel.querySelector('.rv-nick-in');
+      const starRow   = panel.querySelector('.rv-star-row');
+      const commentEl = panel.querySelector('.rv-comment-in');
+      const instrSel  = panel.querySelector('.rv-instr-sel');
+      const instrIn   = panel.querySelector('.rv-instr-in');
 
       const nickname   = nickEl?.value.trim() || '匿名';
       const rating     = starRow ? +starRow.dataset.v : 0;
@@ -359,7 +427,7 @@ function bindEvents() {
           fetchReviewStats(),
           fetchCourseReviews(name),
         ]);
-        render();
+        render({ keepDrafts: false });
       } else {
         btn.disabled    = false;
         btn.textContent = '送出評價';
@@ -394,8 +462,8 @@ function bindEvents() {
       const token   = getTokens()[id];
       if (!token) return;
 
-      const starRow   = document.querySelector(`.rv-edit-star-row[data-id="${id}"]`);
-      const commentEl = document.querySelector(`.rv-edit-comment[data-id="${id}"]`);
+      const starRow   = btn.closest('.rv-item').querySelector('.rv-edit-star-row');
+      const commentEl = btn.closest('.rv-item').querySelector('.rv-edit-comment');
       const rating    = starRow ? +starRow.dataset.v : 0;
       const comment   = commentEl?.value.trim() || '';
 
@@ -475,6 +543,7 @@ function bindEvents() {
 
 // ── 初始化（匯出）────────────────────────────────────────────
 export async function initReviews() {
+  initSheet();
   const searchIn    = document.getElementById('rv-search');
   const searchClear = document.getElementById('rv-search-clear');
 

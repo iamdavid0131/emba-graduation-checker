@@ -133,10 +133,22 @@ function credentials(body) {
   return /^[A-Z0-9]{6,12}$/.test(id) && isValidPin(pin) ? { id, pin } : null;
 }
 
-// 以來源 IP 計次（IPv6 取前 64 位元），回傳 bucket 與是否超過上限
+// IPv6 展開後取前 64 位元（同一用戶通常擁有整段），IPv4 直接使用
+function ipSource(ip) {
+  if (!ip.includes(':')) return ip;
+  const v4 = ip.match(/\d+\.\d+\.\d+\.\d+$/);
+  if (v4) return v4[0];
+  const [head, tail] = ip.toLowerCase().split('::').map(p => (p ? p.split(':') : []));
+  const groups = tail
+    ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail]
+    : head;
+  return groups.slice(0, 4).map(g => g.replace(/^0+(?=.)/, '')).join(':');
+}
+
+// 以來源 IP 計次，回傳 bucket 與是否超過上限
 async function hitLimit(env, request, kind, max) {
   const ip     = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const source = ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+  const source = ipSource(ip);
   const bucket = `${kind}:${await sha256(source)}`;
   const now    = Date.now();
   const row = await env.DB
