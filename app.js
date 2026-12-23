@@ -2,10 +2,10 @@ import {
   TRACKS, REQUIRED_COURSES, CORE_COURSES,
   SPECIALTY_COURSES, COMMON_COURSES, REMEDIAL_COURSES, RULES,
   NEW_COURSES, SCHEDULE, TERM, courseTeachers,
-} from "./data.js?v=22";
-import { exportInfographic } from "./export.js?v=22";
-import { initReviews, openCourse, ratingText, renderReviews } from "./reviews-ui.js?v=22";
-import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=22";
+} from "./data.js?v=23";
+import { exportInfographic } from "./export.js?v=23";
+import { initReviews, openCourse, ratingText, renderReviews } from "./reviews-ui.js?v=23";
+import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=23";
 
 // ── State ─────────────────────────────────────────────────────
 let state = {
@@ -108,7 +108,7 @@ function analyze() {
     { tab: "specialty", label: `${trackName}專業`,  done: specCount,  need: RULES.specialtyMin,    unit: "門" },
     { tab: "common",    label: "其他選修",          done: freeCount,  need: freeNeed,              unit: "門",
       note: "共同科目、他組專業，以及超過門檻的核心和本組專業" },
-  ].map(r => ({ ...r, gap: Math.max(0, r.need - r.done) }));
+  ].map(r => ({ ...r, gap: Math.max(0, r.need - r.done), courses: takenNames(r.tab) }));
 
   const oral = [
     { label: "學術倫理",   done: state.ethicsDone },
@@ -167,6 +167,17 @@ function scheduleText(name) {
   const times = [...new Set(rows.map(r => r.time))].join("、");
   const sections = rows.map(r => r.section).filter(Boolean).join("、");
   return sections ? `${times}（${sections}）` : times;
+}
+
+// 匯出圖用：各條件底下已修的課；他組專業歸在「其他選修」並註明組別
+function takenNames(tab) {
+  const taken = COURSES.filter(isDone);
+  if (tab === "specialty") return taken.filter(c => c.tab === tab && c.track === state.track).map(c => c.name);
+  if (tab === "common") {
+    return taken.filter(c => c.tab === tab || (c.tab === "specialty" && c.track !== state.track))
+      .map(c => c.track ? `${c.name}（${c.track}）` : c.name);
+  }
+  return taken.filter(c => c.tab === tab).map(c => c.name);
 }
 
 // ── 課程清單 ──────────────────────────────────────────────────

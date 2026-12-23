@@ -1,7 +1,7 @@
 // ── 學號雲端存檔（Cloudflare Worker + D1，見 worker.js）──
 // 裝置只記住學號與登入 token，不儲存 PIN
-import { API_BASE } from './api-base.js?v=22';
-import { isValidPin, isWeakPin } from './pin.js?v=22';
+import { API_BASE } from './api-base.js?v=23';
+import { isValidPin, isWeakPin } from './pin.js?v=23';
 
 const API         = `${API_BASE}/api/progress`;
 const ACCOUNT_KEY = 'emba_account';
