@@ -2,11 +2,11 @@ import {
   REQUIRED_COURSES, CORE_COURSES,
   SPECIALTY_COURSES, COMMON_COURSES, COURSE_INSTRUCTORS,
   SCHEDULE, TERM, scheduleHtml, courseTeachers,
-} from './data.js?v=26';
+} from './data.js?v=27';
 import {
   fetchReviewStats, fetchCourseReviews, submitReview,
   deleteReview, updateReview, saveToken, getTokens,
-} from './reviews.js?v=26';
+} from './reviews.js?v=27';
 
 // ── 課程分組 ──────────────────────────────────────────────────
 const groups = () => [

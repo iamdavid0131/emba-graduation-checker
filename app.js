@@ -3,11 +3,11 @@ import {
   SPECIALTY_COURSES, COMMON_COURSES, REMEDIAL_COURSES, RULES,
   NEW_COURSES, SCHEDULE, TERM, DATES, courseTeachers,
   termEnded, clashes, hasKnownTime,
-} from "./data.js?v=26";
-import { exportInfographic } from "./export.js?v=26";
-import { initReviews, openCourse, ratingText, renderReviews } from "./reviews-ui.js?v=26";
-import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=26";
-import { API_BASE } from "./api-base.js?v=26";
+} from "./data.js?v=27";
+import { exportInfographic } from "./export.js?v=27";
+import { initReviews, openCourse, ratingText, renderReviews } from "./reviews-ui.js?v=27";
+import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=27";
+import { API_BASE } from "./api-base.js?v=27";
 
 // ── State ─────────────────────────────────────────────────────
 let state = {
@@ -220,7 +220,8 @@ function overloadHtml(after) {
   return `
       <div class="wish-over">
         <b>含論文共 ${total} 學分，超過畢業所需的 ${after.totalNeed} 學分</b>
-        <p>超修要填「F3-03 碩專班、碩士班學生互選課申請單」（課務組網頁 → 表格下載 → 學生申請），期限內交到 E 辦和課務組。每學年截止日不同，請看當學期公告。</p>
+        <p>超修要填「F3-03 碩專班、碩士班學生互選課申請單」，請下載當學期的版本，期限內交到 E 辦和課務組。每學年截止日不同，請看當學期公告。</p>
+        <a href="https://oaa.nchu.edu.tw/zh-tw/course-form" target="_blank" rel="noopener">課務組表格下載</a>
         <p>已修滿畢業學分後再加修本系課程，每學分 1,490 元，但不計入畢業學分。</p>
       </div>`;
 }
