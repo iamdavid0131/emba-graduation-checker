@@ -195,3 +195,8 @@ export const RULES = {
   specialtyMin:        3,   // 專業最少門數
   creditPerElective:   3,   // 每門選修學分
 };
+
+// 搜尋用：歷年與本學期的授課教師
+export function courseTeachers(name) {
+  return [...(COURSE_INSTRUCTORS[name] || []), ...(SCHEDULE[name] || []).map(s => s.teachers)].join(" ");
+}

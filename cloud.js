@@ -1,13 +1,13 @@
 // ── 學號雲端存檔（Cloudflare Worker + D1，見 worker.js）──
 // 裝置只記住學號與登入 token，不儲存 PIN
-import { API_BASE } from './api-base.js?v=21';
-import { isValidPin, isWeakPin } from './pin.js?v=21';
+import { API_BASE } from './api-base.js?v=22';
+import { isValidPin, isWeakPin } from './pin.js?v=22';
 
 const API         = `${API_BASE}/api/progress`;
 const ACCOUNT_KEY = 'emba_account';
 const DIRTY_KEY   = 'emba_progress_dirty';   // 有尚未上傳的變更
 
-let _hooks   = null;   // { getData, applyData, hasProgress, clearData }
+let _hooks   = null;   // { getData, applyData, hasProgress, clearData, onSignedIn }
 let _account = null;   // { id, token }
 let _version = 0;      // 每次本機變更 +1，避免上傳途中的新變更被當成已同步
 let _timer   = null;
@@ -53,6 +53,15 @@ function message(text, isError = false) {
   const el = $('acct-msg');
   el.textContent = text;
   el.classList.toggle('acct-msg-err', isError);
+  renderStatus(isError);
+}
+
+// 頁首的同步狀態
+function renderStatus(isError = false) {
+  const btn = $('btn-sync');
+  btn.textContent = !_account ? '雲端存檔'
+    : isError ? '未同步' : localStorage.getItem(DIRTY_KEY) ? '儲存中…' : '已同步';
+  btn.dataset.state = !_account ? 'off' : isError ? 'error' : 'on';
 }
 
 function setBusy(busy) {
@@ -63,6 +72,7 @@ function renderAccount() {
   $('acct-form').hidden = !!_account;
   $('acct-info').hidden = !_account;
   $('acct-id-text').textContent = _account?.id ?? '';
+  renderStatus();
   hideCreate();
 }
 
@@ -150,6 +160,7 @@ async function signIn(id, pin, create) {
   _hooks.applyData(data.data);
   setAccount({ id, token: data.token });
   message(status === 201 ? '存檔已建立，之後的勾選會自動同步。' : '已載入雲端進度');
+  _hooks.onSignedIn();
 }
 
 async function signOut() {

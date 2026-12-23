@@ -1,12 +1,12 @@
 import {
   REQUIRED_COURSES, CORE_COURSES,
   SPECIALTY_COURSES, COMMON_COURSES, COURSE_INSTRUCTORS,
-  SCHEDULE, TERM, scheduleHtml,
-} from './data.js?v=21';
+  SCHEDULE, TERM, scheduleHtml, courseTeachers,
+} from './data.js?v=22';
 import {
   fetchReviewStats, fetchCourseReviews, submitReview,
   deleteReview, updateReview, saveToken, getTokens,
-} from './reviews.js?v=21';
+} from './reviews.js?v=22';
 
 // ── 課程分組 ──────────────────────────────────────────────────
 const GROUPS = [
@@ -25,10 +25,10 @@ let _statRows      = [];   // 輕量統計：[{course_name, instructor, rating}]
 let _courseCache   = {};   // 完整評價快取：{courseName: [{...}]}
 let _courseLoading = new Set();  // 正在載入的課程
 let _showAllKey    = new Set();  // "courseName|||instructor" → 展開全部
-let _expanded      = null;
 let _sheet         = null;       // 課程卡目前顯示的課程
 let _loading       = true;
 let _query         = '';
+let _getTaken      = () => [];   // 使用者已修的課
 let _editingId     = null;  // 正在編輯的評價 id
 
 // ── 統計工具（讀 _statRows，輕量）────────────────────────────
@@ -61,26 +61,11 @@ function timeAgo(ts) {
   return `${Math.floor(d / 30)} 個月前`;
 }
 
-function stars(n, color = false) {
-  const r = Math.round(n);
-  const filled = '★'.repeat(r);
-  const empty  = '☆'.repeat(5 - r);
-  return color
-    ? `<span style="color:#f59e0b">${filled}</span>${empty}`
-    : filled + empty;
-}
-
 // 使用者輸入（暱稱、評論、教師）插入 HTML 前一律跳脫
 function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
-}
-
-function highlight(name) {
-  if (!_query) return name;
-  const re = new RegExp(`(${_query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-  return name.replace(re, '<mark class="rv-hl">$1</mark>');
 }
 
 // ── HTML 片段 ─────────────────────────────────────────────────
@@ -232,23 +217,6 @@ function panelHtml(name) {
     </div>`;
 }
 
-function courseHtml(name) {
-  const { avg, count } = overallStats(name);
-  const open = _expanded === name;
-  const metaHtml = count
-    ? `${stars(avg, true)}<b class="rv-avg">${avg.toFixed(1)}</b><span class="rv-cnt">${count} 則</span>`
-    : `<span class="rv-no-rv">尚無評價</span>`;
-  return `
-    <div class="rv-course ${open ? 'rv-open' : ''}" data-name="${name}">
-      <div class="rv-course-row">
-        <span class="rv-cname">${highlight(name)}</span>
-        <span class="rv-meta">${metaHtml}</span>
-        <span class="rv-chevron">${open ? '▲' : '▼'}</span>
-      </div>
-      ${open ? panelHtml(name) : ''}
-    </div>`;
-}
-
 // 課程清單上的評分，例如「★4.5（3）」
 export function ratingText(name) {
   const { avg, count } = overallStats(name);
@@ -256,23 +224,44 @@ export function ratingText(name) {
 }
 
 // ── 主渲染 ────────────────────────────────────────────────────
+function courseButton({ name, label }) {
+  const { avg, count } = overallStats(name);
+  return `
+    <li><button type="button" class="rv-open" data-course="${name}" aria-haspopup="dialog">
+      <span><b>${name}</b><small>${label}</small></span>
+      ${count ? `<span class="rv-score"><b>${avg.toFixed(1)}</b><small>${count} 則</small></span>`
+              : '<span class="rv-score"><small>尚無評價</small></span>'}
+    </button></li>`;
+}
+
+const listSection = (title, courses) => `
+  <section class="group">
+    <h3 class="group-head group-head-sub"><span>${title}</span></h3>
+    <ul>${courses.map(courseButton).join('')}</ul>
+  </section>`;
+
 function listHtml() {
-  if (_loading) return '<div class="rv-loading">⏳ 載入評價中…</div>';
+  if (_loading) return '<p class="empty">載入評價中…</p>';
 
-  const q = _query.toLowerCase();
-  const filtered = GROUPS.map(g => ({
-    ...g,
-    courses: q ? g.courses.filter(c => c.toLowerCase().includes(q)) : g.courses,
-  })).filter(g => g.courses.length);
-
-  if (q && !filtered.length) {
-    return `<p class="rv-empty" style="padding:2rem;text-align:center">找不到「${esc(_query)}」相關課程</p>`;
+  const all = GROUPS.flatMap(g => g.courses.map(name => ({ name, label: g.label })));
+  const q   = _query.toLowerCase();
+  if (q) {
+    const found = all.filter(c => `${c.name} ${courseTeachers(c.name)}`.toLowerCase().includes(q));
+    return found.length ? listSection(`找到 ${found.length} 門`, found) : '<p class="empty">沒有符合的課</p>';
   }
-  return filtered.map(g => `
-    <div class="rv-group">
-      <h3 class="rv-group-title">${g.label}</h3>
-      ${g.courses.map(courseHtml).join('')}
-    </div>`).join('');
+
+  const rated = all.map(c => ({ ...c, ...overallStats(c.name) })).filter(c => c.count)
+    .sort((a, b) => b.count - a.count || b.avg - a.avg);
+  const todo  = _getTaken().find(name => !overallStats(name).count);
+  return `
+    ${todo ? `
+      <section class="rv-invite">
+        <h3>修過的課，留一句給學弟妹</h3>
+        <p>${todo}還沒有人評價</p>
+        <button type="button" class="btn-main rv-open" data-course="${todo}" data-write>寫評價</button>
+      </section>` : ''}
+    ${rated.length ? listSection('評價最多的課', rated) : ''}
+    <p class="empty">其他 ${all.length - rated.length} 門還沒有評價，搜尋課名就能寫第一則。</p>`;
 }
 
 function renderSheet() {
@@ -288,8 +277,7 @@ const DRAFT_FIELDS = '.rv-nick-in, .rv-instr-sel, .rv-instr-in, .rv-comment-in, 
 const STAR_ROWS    = '.rv-star-row, .rv-edit-star-row';
 
 function draftKey(el) {
-  const place = el.closest('#course-sheet') ? 'sheet' : 'list';
-  return [place, el.classList[0], el.dataset.course ?? el.dataset.id].join('|');
+  return [el.classList[0], el.dataset.course ?? el.dataset.id].join('|');
 }
 
 function takeDrafts() {
@@ -323,6 +311,9 @@ function render({ keepDrafts = true } = {}) {
   bindEvents();
 }
 
+// 已修課程或評價改變時重繪清單
+export const renderReviews = () => render();
+
 async function loadCourse(name) {
   if (_courseCache[name] || _courseLoading.has(name)) return;
   _courseLoading.add(name);
@@ -332,7 +323,7 @@ async function loadCourse(name) {
 }
 
 // ── 課程卡 ────────────────────────────────────────────────────
-export async function openCourse(name) {
+export async function openCourse(name, { write = false } = {}) {
   _sheet     = name;
   _editingId = null;
   render();
@@ -340,35 +331,16 @@ export async function openCourse(name) {
   document.getElementById('sheet-body').scrollTop = 0;
   await loadCourse(name);
   render();
+  if (write && _sheet === name) document.querySelector('#sheet-body .rv-form').scrollIntoView({ block: 'start' });
 }
 
 function initSheet() {
   const sheet = document.getElementById('course-sheet');
-  document.getElementById('sheet-close').addEventListener('click', () => sheet.close());
-  sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });  // 點背景關閉
   sheet.addEventListener('close', () => { _sheet = null; _editingId = null; render(); });
 }
 
 // ── 事件綁定 ──────────────────────────────────────────────────
 function bindEvents() {
-  // 展開 / 收合（lazy load）
-  document.querySelectorAll('.rv-course-row').forEach(row => {
-    row.addEventListener('click', async () => {
-      const name = row.closest('.rv-course').dataset.name;
-
-      if (_expanded === name) {
-        _expanded = null;
-        render();
-        return;
-      }
-
-      _expanded = name;
-
-      await loadCourse(name);
-      render();
-    });
-  });
-
   // 查看更多
   document.querySelectorAll('.rv-more-btn').forEach(btn => {
     btn.addEventListener('click', e => {
@@ -401,7 +373,7 @@ function bindEvents() {
     btn.addEventListener('click', async e => {
       e.stopPropagation();
       const name  = btn.dataset.course;
-      const panel = btn.closest('.rv-panel');   // 清單與課程卡可能同時顯示同一門課
+      const panel = btn.closest('.rv-panel');   // 只讀這張課程卡的欄位
 
       const nickEl    = panel.querySelector('.rv-nick-in');
       const starRow   = panel.querySelector('.rv-star-row');
@@ -542,27 +514,14 @@ function bindEvents() {
 }
 
 // ── 初始化（匯出）────────────────────────────────────────────
-export async function initReviews() {
+export async function initReviews({ getTaken }) {
+  _getTaken = getTaken;
   initSheet();
-  const searchIn    = document.getElementById('rv-search');
-  const searchClear = document.getElementById('rv-search-clear');
-
-  searchIn?.addEventListener('input', () => {
-    _query = searchIn.value.trim();
-    searchClear.hidden = !_query;
-    if (_query) _expanded = null;
+  document.getElementById('rv-search').addEventListener('input', e => {
+    _query = e.target.value.trim();
     render();
   });
 
-  searchClear?.addEventListener('click', () => {
-    searchIn.value = '';
-    _query = '';
-    searchClear.hidden = true;
-    searchIn.focus();
-    render();
-  });
-
-  _loading = true;
   render();
   _statRows = await fetchReviewStats(); // 只撈輕量統計
   _loading  = false;
