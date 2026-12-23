@@ -889,3 +889,75 @@ mark.rv-hl {
   .rv-search-in { width: 140px; }
   .rv-edit-btn, .rv-del-btn { opacity: 1; }
 }
+
+/* ── 學號雲端存檔 ───────────────────────────────────────────── */
+#acct-card [hidden], .sched-detail[hidden] { display: none; }
+.acct-row, .acct-create {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+  font-size: .86rem;
+}
+.acct-create {
+  margin-top: .75rem; padding: .65rem .8rem;
+  background: var(--indigo-l); border-radius: 10px;
+}
+.acct-in {
+  flex: 1 1 130px; min-width: 0;
+  padding: .55rem .75rem;
+  border: 1.5px solid var(--border); border-radius: 10px;
+  font: inherit; font-size: 16px;   /* 16px 以下 iOS 會自動放大頁面 */
+  color: var(--text); background: var(--bg);
+}
+.acct-in:focus { outline: none; border-color: var(--indigo); background: #fff; }
+.acct-btn {
+  padding: .58rem 1rem; border: 1.5px solid var(--indigo-d); border-radius: 10px;
+  background: var(--indigo-d); color: #fff;
+  font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer;
+}
+.acct-btn:disabled { opacity: .6; cursor: not-allowed; }
+.acct-btn-ghost { margin-left: auto; background: none; border-color: var(--border); color: var(--muted); }
+.acct-hint { flex-basis: 100%; font-size: .76rem; color: var(--muted); }
+.acct-msg { font-size: .8rem; color: var(--muted); }
+.acct-msg:not(:empty) { margin-top: .6rem; }
+.acct-msg-err { color: #b91c1c; }
+
+/* ── 本學期開課資訊 ─────────────────────────────────────────── */
+.course-list { align-items: start; }
+.course-item { flex-wrap: wrap; }
+.course-item .course-name { flex: 1 1 0; min-width: 5em; }
+.sched-btn {
+  padding: .25rem .45rem; border: 1px solid #99f6e4; border-radius: 6px;
+  background: #f0fdfa; color: #0f766e;
+  font: inherit; font-size: .7rem; font-weight: 700; white-space: nowrap; cursor: pointer;
+}
+.sched-btn:hover { background: #ccfbf1; }
+.sched-detail {
+  flex-basis: 100%; padding-top: .55rem;
+  border-top: 1px dashed var(--border); cursor: default;
+}
+.sched-row { display: flex; flex-direction: column; gap: .2rem; font-size: .78rem; color: var(--text); }
+.sched-row + .sched-row { margin-top: .55rem; }
+.sched-section { color: #0f766e; }
+.rv-sched { padding: .8rem 1rem; border-bottom: 1px solid var(--border); }
+.rv-sched-title { font-size: .78rem; font-weight: 700; color: #0f766e; margin-bottom: .35rem; }
+.rv-sched .sched-row { flex-direction: row; flex-wrap: wrap; gap: .2rem .9rem; }
+
+/* 讓欄位可縮到螢幕寬度內，避免手機出現水平捲動 */
+.sidebar, .content { min-width: 0; }
+
+/* ── 組別卡片（加強顯眼度）──────────────────────────────────── */
+.track-card { border: 2px solid #a5b4fc; background: linear-gradient(135deg, #eef2ff, #f5f3ff); }
+.track-card.track-unset { border-color: var(--yellow); background: #fffbeb; }
+.track-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .8rem; margin-bottom: .9rem; }
+.track-title { font-size: 1.2rem; font-weight: 700; color: var(--text); }
+.track-hint { font-size: .84rem; color: #475569; }
+.track-unset .track-hint { color: #92400e; font-weight: 600; }
+.track-card .track-btn {
+  padding: .85rem .2rem; font-size: 1rem; font-weight: 600;
+  background: #fff; border-color: #c7d2fe; color: var(--text);
+}
+.track-card .track-btn:hover { border-color: var(--indigo); color: var(--indigo-d); }
+.track-card .track-btn.active {
+  background: linear-gradient(135deg, var(--indigo-d), #7c3aed);
+  border-color: transparent; color: #fff; font-weight: 700;
+}
+.track-card .track-btn.active::before { content: "✓ "; }

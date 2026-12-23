@@ -1,11 +1,12 @@
 import {
   REQUIRED_COURSES, CORE_COURSES,
   SPECIALTY_COURSES, COMMON_COURSES, COURSE_INSTRUCTORS,
-} from './data.js?v=16';
+  SCHEDULE, TERM, scheduleHtml,
+} from './data.js?v=17';
 import {
   fetchReviewStats, fetchCourseReviews, submitReview,
   deleteReview, updateReview, saveToken, getTokens,
-} from './reviews.js?v=16';
+} from './reviews.js?v=17';
 
 // ── 課程分組 ──────────────────────────────────────────────────
 const GROUPS = [
@@ -157,11 +158,21 @@ function instructorSectionHtml(courseName, instructor) {
     </div>`;
 }
 
+function courseScheduleHtml(name) {
+  if (!SCHEDULE[name]) return '';
+  return `
+    <div class="rv-sched">
+      <div class="rv-sched-title">${TERM} 開課資訊</div>
+      ${scheduleHtml(name)}
+    </div>`;
+}
+
 function panelHtml(name) {
   // 載入中
   if (_courseLoading.has(name)) {
     return `
       <div class="rv-panel">
+        ${courseScheduleHtml(name)}
         <div class="rv-loading" style="padding:1.2rem">⏳ 載入評價中…</div>
       </div>`;
   }
@@ -187,6 +198,7 @@ function panelHtml(name) {
 
   return `
     <div class="rv-panel">
+      ${courseScheduleHtml(name)}
       <div class="rv-instructors">
         ${allInstructors.length
           ? allInstructors.map(i => instructorSectionHtml(name, i)).join('')

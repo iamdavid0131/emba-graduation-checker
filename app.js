@@ -1,10 +1,11 @@
 import {
   TRACKS, REQUIRED_COURSES, CORE_COURSES,
   SPECIALTY_COURSES, COMMON_COURSES, REMEDIAL_COURSES, RULES,
-  NEW_COURSES,
-} from "./data.js?v=16";
-import { exportInfographic } from "./export.js?v=16";
-import { initReviews } from "./reviews-ui.js?v=16";
+  NEW_COURSES, SCHEDULE, TERM, scheduleHtml,
+} from "./data.js?v=17";
+import { exportInfographic } from "./export.js?v=17";
+import { initReviews } from "./reviews-ui.js?v=17";
+import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=17";
 
 // ── State ─────────────────────────────────────────────────────
 let state = {
@@ -20,8 +21,8 @@ let state = {
 
 const STORAGE_KEY = "emba_graduation_progress";
 
-function saveState() {
-  const serializable = {
+function serializeState() {
+  return {
     track: state.track,
     required:  [...state.required],
     core:      [...state.core],
@@ -31,22 +32,50 @@ function saveState() {
     ethicsDone:    state.ethicsDone,
     certSubmitted: state.certSubmitted,
   };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
+}
+
+function saveLocal() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeState()));
+}
+
+// 使用者操作造成的變更：存本機，並排程上傳雲端
+function saveState() {
+  saveLocal();
+  queueSync();
+}
+
+function setState(d) {
+  const set = v => new Set(Array.isArray(v) ? v : []);
+  state = {
+    track: TRACKS.includes(d?.track) ? d.track : null,
+    required:  set(d?.required),
+    core:      set(d?.core),
+    specialty: set(d?.specialty),
+    common:    set(d?.common),
+    remedial:  set(d?.remedial),
+    ethicsDone:    d?.ethicsDone    === true,
+    certSubmitted: d?.certSubmitted === true,
+  };
+}
+
+function hasProgress() {
+  return !!state.track || state.ethicsDone || state.certSubmitted ||
+    ["required", "core", "specialty", "common", "remedial"].some(k => state[k].size);
+}
+
+// 以指定進度取代目前畫面（雲端載入、登出、重置）
+function replaceState(d) {
+  setState(d);
+  saveLocal();
+  buildDOM();
+  render();
 }
 
 function loadState() {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) return;
   try {
-    const d = JSON.parse(raw);
-    state.track         = d.track ?? null;
-    state.required      = new Set(d.required  ?? []);
-    state.core          = new Set(d.core      ?? []);
-    state.specialty     = new Set(d.specialty ?? []);
-    state.common        = new Set(d.common    ?? []);
-    state.remedial      = new Set(d.remedial  ?? []);
-    state.ethicsDone    = d.ethicsDone    ?? false;
-    state.certSubmitted = d.certSubmitted ?? false;
+    setState(JSON.parse(raw));
   } catch {}
 }
 
@@ -192,18 +221,42 @@ function progressBar(done, total, label, note = "", gap = null) {
     </div>`;
 }
 
+// ── 本學期開課資訊（點標籤展開時間、老師、教室）──────────────
+function scheduleParts(name) {
+  if (!SCHEDULE[name]) return { button: "", detail: "" };
+  return {
+    button: `<button type="button" class="sched-btn" aria-expanded="false" aria-label="${name} 上課時間與老師">${TERM} ▾</button>`,
+    detail: `<div class="sched-detail" hidden>${scheduleHtml(name)}</div>`,
+  };
+}
+
+function onScheduleClick(e) {
+  const detail = e.target.closest(".sched-detail");
+  if (detail) { e.preventDefault(); return; }   // 點資訊區不要動到勾選
+  const btn = e.target.closest(".sched-btn");
+  if (!btn) return;
+  e.preventDefault();
+  const panel = btn.closest(".course-item").querySelector(".sched-detail");
+  panel.hidden = !panel.hidden;
+  btn.setAttribute("aria-expanded", String(!panel.hidden));
+  btn.textContent = `${TERM} ${panel.hidden ? "▾" : "▴"}`;
+}
+
 // ── Build Course Section ──────────────────────────────────────
 function buildCourseSection(category, courses, stateSet, idPrefix) {
   return courses.map(name => {
     const id    = `${idPrefix}_${name}`;
     const checked = stateSet.has(name) ? "checked" : "";
     const newBadge = NEW_COURSES.has(name) ? `<span class="new-badge">NEW</span>` : "";
+    const sched = scheduleParts(name);
     return `
       <label class="course-item ${stateSet.has(name) ? "is-done" : ""}" data-id="${id}">
         <input type="checkbox" id="${id}" data-cat="${category}" data-name="${name}" ${checked}>
         <span class="check-icon"></span>
         <span class="course-name">${name}</span>
         ${newBadge}
+        ${sched.button}
+        ${sched.detail}
       </label>`;
   }).join("");
 }
@@ -211,12 +264,15 @@ function buildCourseSection(category, courses, stateSet, idPrefix) {
 function buildRequiredSection() {
   return REQUIRED_COURSES.map(c => {
     const checked = state.required.has(c.id) ? "checked" : "";
+    const sched = scheduleParts(c.name);
     return `
       <label class="course-item req-item ${state.required.has(c.id) ? "is-done" : ""}" data-id="req_${c.id}">
         <input type="checkbox" id="req_${c.id}" data-cat="required" data-cid="${c.id}" ${checked}>
         <span class="check-icon"></span>
         <span class="course-name">${c.name}</span>
         <span class="credit-badge">${c.credits} 學分</span>
+        ${sched.button}
+        ${sched.detail}
       </label>`;
   }).join("");
 }
@@ -265,7 +321,12 @@ function render() {
   // ── Track selector
   document.querySelectorAll(".track-btn").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.track === state.track);
+    btn.setAttribute("aria-pressed", String(btn.dataset.track === state.track));
   });
+  document.getElementById("track-card").classList.toggle("track-unset", !state.track);
+  document.getElementById("track-hint").textContent = state.track
+    ? `專業科目以${state.track}組計算，至少 ${RULES.specialtyMin} 門`
+    : "請先選擇組別，才能正確計算專業科目";
 
   // ── Stats cards
   const allReqDone  = r.reqCreditsDone  >= r.reqCreditsNeed;
@@ -453,13 +514,9 @@ function initExport() {
 // ── Reset ─────────────────────────────────────────────────────
 function initReset() {
   document.getElementById("btn-reset").addEventListener("click", () => {
-    if (!confirm("確定要清除所有進度？")) return;
-    localStorage.removeItem(STORAGE_KEY);
-    state = { track: null, required: new Set(), core: new Set(),
-      specialty: new Set(), common: new Set(), remedial: new Set(),
-      ethicsDone: false, certSubmitted: false };
-    buildDOM();
-    render();
+    if (!confirm(isSignedIn() ? "確定要清除所有進度？雲端存檔也會一起清空。" : "確定要清除所有進度？")) return;
+    replaceState(null);
+    queueSync();
   });
 }
 
@@ -481,6 +538,13 @@ document.addEventListener("DOMContentLoaded", () => {
   initReset();
 
   document.addEventListener("change", onCourseChange);
+  document.addEventListener("click", onScheduleClick);
   render();
   initReviews();
+  initCloud({
+    getData: serializeState,
+    applyData: replaceState,
+    clearData: () => replaceState(null),
+    hasProgress,
+  });
 });

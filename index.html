@@ -7,7 +7,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=16">
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 
@@ -91,8 +91,11 @@
   <div class="content">
 
     <!-- Track selector -->
-    <section class="card">
-      <h2 class="card-title">目前組別</h2>
+    <section class="card track-card" id="track-card">
+      <div class="track-head">
+        <h2 class="track-title">我的組別</h2>
+        <p id="track-hint" class="track-hint"></p>
+      </div>
       <div id="track-selector" class="track-grid">
         <button class="track-btn" data-track="企管">企管組</button>
         <button class="track-btn" data-track="財金">財金組</button>
@@ -100,6 +103,28 @@
         <button class="track-btn" data-track="行銷">行銷組</button>
         <button class="track-btn" data-track="科健">科健組</button>
       </div>
+    </section>
+
+    <!-- 學號雲端存檔 -->
+    <section class="card" id="acct-card">
+      <h2 class="card-title">雲端存檔</h2>
+      <form id="acct-form" class="acct-row" autocomplete="on">
+        <input id="acct-id" class="acct-in" name="username" type="text" placeholder="學號" aria-label="學號"
+          maxlength="12" autocomplete="username" autocapitalize="characters" spellcheck="false">
+        <input id="acct-pin" class="acct-in" name="password" type="password" placeholder="6 位數 PIN" aria-label="6 位數 PIN"
+          maxlength="6" inputmode="numeric" autocomplete="current-password">
+        <button type="submit" class="acct-btn">載入／建立</button>
+        <p class="acct-hint">第一次使用請自訂 6 位數 PIN。之後換手機或瀏覽器，輸入學號和 PIN 就能載入進度。</p>
+      </form>
+      <div id="acct-create" class="acct-create" hidden>
+        <span>學號 <b id="acct-create-id"></b> 還沒有存檔，要用剛才的 PIN 建立嗎？</span>
+        <button type="button" id="acct-create-btn" class="acct-btn">建立存檔</button>
+      </div>
+      <div id="acct-info" class="acct-row" hidden>
+        <span>學號 <b id="acct-id-text"></b></span>
+        <button type="button" id="acct-logout" class="acct-btn acct-btn-ghost">登出</button>
+      </div>
+      <p id="acct-msg" class="acct-msg" role="status"></p>
     </section>
 
     <!-- Tabs: course checklists -->
@@ -188,10 +213,10 @@
 </section>
 
 <footer class="site-footer">
-  <p>依據「畢業條件自我勾稽表」(111.5 版)　／　資料存於本機瀏覽器，關閉後不遺失</p>
+  <p>依據「畢業條件自我勾稽表」(111.5 版)　／　進度存於本機瀏覽器；使用學號存檔時會同步到雲端</p>
   <p class="footer-author">網頁製作：114 財金 陳家祥</p>
 </footer>
 
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>

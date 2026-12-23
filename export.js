@@ -1,4 +1,4 @@
-import { RULES } from "./data.js?v=16";
+import { RULES } from "./data.js?v=17";
 
 // ── 顏色常數 ──────────────────────────────────────────────────
 const C = {
