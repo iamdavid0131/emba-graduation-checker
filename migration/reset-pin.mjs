@@ -3,13 +3,19 @@
 //   沒給 PIN 就隨機產生；沒加 --remote 只會改本機測試資料庫。
 import { pbkdf2Sync, randomInt, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { isValidPin, isWeakPin } from '../pin.js';
 
 const args   = process.argv.slice(2);
 const remote = args.includes('--remote');
-const [rawId = '', pin = String(randomInt(1e6)).padStart(6, '0')] = args.filter(a => a !== '--remote');
+const randomPin = () => {
+  let p;
+  do p = String(randomInt(1e6)).padStart(6, '0'); while (isWeakPin(p));
+  return p;
+};
+const [rawId = '', pin = randomPin()] = args.filter(a => a !== '--remote');
 const id = rawId.toUpperCase();
-if (!/^[A-Z0-9]{6,12}$/.test(id) || !/^\d{6}$/.test(pin)) {
-  console.error('用法：node migration/reset-pin.mjs <學號> [新的 6 位數 PIN] [--remote]');
+if (!/^[A-Z0-9]{6,12}$/.test(id) || !isValidPin(pin) || isWeakPin(pin)) {
+  console.error('用法：node migration/reset-pin.mjs <學號> [新的 6 位數 PIN] [--remote]（PIN 不可為連號或重複數字）');
   process.exit(1);
 }
 

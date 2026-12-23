@@ -1,5 +1,7 @@
-// ── 評價 API（同源 Cloudflare Worker + D1，見 worker.js）──────
-const API = '/api/reviews';
+// ── 評價 API（Cloudflare Worker + D1，見 worker.js）──────
+import { API_BASE } from './api-base.js?v=18';
+
+const API = `${API_BASE}/api/reviews`;
 const HEADERS = { 'Content-Type': 'application/json' };
 
 // ── Token 本機儲存（id → token 對應）─────────────────────────

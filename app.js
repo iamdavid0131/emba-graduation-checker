@@ -2,10 +2,10 @@ import {
   TRACKS, REQUIRED_COURSES, CORE_COURSES,
   SPECIALTY_COURSES, COMMON_COURSES, REMEDIAL_COURSES, RULES,
   NEW_COURSES, SCHEDULE, TERM, scheduleHtml,
-} from "./data.js?v=17";
-import { exportInfographic } from "./export.js?v=17";
-import { initReviews } from "./reviews-ui.js?v=17";
-import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=17";
+} from "./data.js?v=18";
+import { exportInfographic } from "./export.js?v=18";
+import { initReviews } from "./reviews-ui.js?v=18";
+import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=18";
 
 // ── State ─────────────────────────────────────────────────────
 let state = {

@@ -1,6 +1,11 @@
 // ── 課程評價與學號存檔 API（Cloudflare D1）──────────────────────────────
 // 只處理 /api/*，其餘靜態檔由 assets 直接回應（見 wrangler.jsonc）
 
+import { isValidPin, isWeakPin } from './pin.js';
+
+// GitHub Pages 版網站也使用這個 API
+const ALLOWED_ORIGIN = 'https://iamdavid0131.github.io';
+
 const LIMITS = { course_name: 100, instructor: 50, nickname: 20, comment: 200 };
 const PUBLIC_COLS = 'id, course_name, instructor, nickname, rating, comment, created_at';
 
@@ -91,6 +96,11 @@ async function deleteReview(env, id, body) {
 // ── 學號雲端存檔 ──────────────────────────────────────────────
 const PIN_ITERATIONS = 10000;            // 與 migration/reset-pin.mjs 一致
 const LOCK_MS        = 15 * 60 * 1000;   // 連錯 5 次鎖 15 分鐘
+const SESSION_MS     = 90 * 24 * 60 * 60 * 1000;   // 90 天沒使用就登出
+const DAY_MS         = 24 * 60 * 60 * 1000;
+const HOUR_MS        = 60 * 60 * 1000;
+const MAX_WRONG_PIN  = 20;   // 每個來源每小時
+const MAX_CREATE     = 60;   // 每個來源每小時（保留全班同時在教室建立的空間）
 const TRACKS         = ['企管', '財金', '會管', '行銷', '科健'];
 const PROGRESS_LISTS = ['required', 'core', 'specialty', 'common', 'remedial'];
 
@@ -120,21 +130,46 @@ function cleanProgress(d) {
 function credentials(body) {
   const id  = text(body.student_id, 20).toUpperCase();
   const pin = typeof body.pin === 'string' ? body.pin : '';
-  return /^[A-Z0-9]{6,12}$/.test(id) && /^\d{6}$/.test(pin) ? { id, pin } : null;
+  return /^[A-Z0-9]{6,12}$/.test(id) && isValidPin(pin) ? { id, pin } : null;
+}
+
+// 以來源 IP 計次（IPv6 取前 64 位元），回傳 bucket 與是否超過上限
+async function hitLimit(env, request, kind, max) {
+  const ip     = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const source = ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+  const bucket = `${kind}:${await sha256(source)}`;
+  const now    = Date.now();
+  const row = await env.DB
+    .prepare(
+      'INSERT INTO rate_limits (bucket, hits, expires_at) VALUES (?1, 1, ?2) ' +
+      'ON CONFLICT (bucket) DO UPDATE SET ' +
+      'hits = CASE WHEN expires_at <= ?3 THEN 1 ELSE hits + 1 END, ' +
+      'expires_at = CASE WHEN expires_at <= ?3 THEN ?2 ELSE expires_at END RETURNING hits'
+    )
+    .bind(bucket, now + HOUR_MS, now)
+    .first();
+  return { bucket, exceeded: row.hits > max };
 }
 
 async function openSession(env, id) {
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM progress_sessions WHERE last_used <= ?').bind(now - SESSION_MS),
+    env.DB.prepare('DELETE FROM rate_limits WHERE expires_at <= ?').bind(now),
+  ]);
   const token = crypto.randomUUID() + crypto.randomUUID();
   await env.DB
-    .prepare('INSERT INTO progress_sessions (token_hash, student_id, created_at) VALUES (?, ?, ?)')
-    .bind(await sha256(token), id, new Date().toISOString())
+    .prepare('INSERT INTO progress_sessions (token_hash, student_id, created_at, last_used) VALUES (?, ?, ?, ?)')
+    .bind(await sha256(token), id, new Date(now).toISOString(), now)
     .run();
   return token;
 }
 
-async function createProgress(env, body) {
+async function createProgress(request, env, body) {
   const cred = credentials(body);
   if (!cred) return fail(400, 'invalid student_id or pin');
+  if (isWeakPin(cred.pin)) return fail(400, 'weak pin');
+  if ((await hitLimit(env, request, 'create', MAX_CREATE)).exceeded) return fail(429, 'too many attempts');
   const salt = crypto.randomUUID();
   // 已存在的學號一律不可覆蓋；忘記 PIN 由管理者執行 migration/reset-pin.mjs
   const { meta } = await env.DB
@@ -151,12 +186,16 @@ async function createProgress(env, body) {
   return json({ token: await openSession(env, cred.id), data: JSON.parse(row.data) }, 201);
 }
 
-async function loginProgress(env, body) {
+async function loginProgress(request, env, body) {
   const cred = credentials(body);
   if (!cred) return fail(400, 'invalid student_id or pin');
   const row = await env.DB
     .prepare('SELECT pin_hash, salt, data FROM progress WHERE student_id = ?').bind(cred.id).first();
   if (!row) return fail(404, 'not found');
+
+  // 先看來源是否超過上限，超過就不再計入帳號鎖定；PIN 正確會退回這次計數
+  const limit = await hitLimit(env, request, 'login', MAX_WRONG_PIN);
+  if (limit.exceeded) return fail(429, 'too many attempts');
 
   // 驗證前先扣一次機會，避免同時大量嘗試繞過鎖定
   const now = Date.now();
@@ -171,22 +210,29 @@ async function loginProgress(env, body) {
   if (!meta.changes) return fail(429, 'locked');
   if (await hashPin(cred.pin, row.salt) !== row.pin_hash) return fail(401, 'wrong pin');
 
-  await env.DB
-    .prepare('UPDATE progress SET fails = 0, locked_until = 0 WHERE student_id = ?').bind(cred.id).run();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE progress SET fails = 0, locked_until = 0 WHERE student_id = ?').bind(cred.id),
+    env.DB.prepare('UPDATE rate_limits SET hits = hits - 1 WHERE bucket = ? AND hits > 0').bind(limit.bucket),
+  ]);
   return json({ token: await openSession(env, cred.id), data: JSON.parse(row.data) });
 }
 
 async function handleProgress(request, env, path) {
   const { method } = request;
-  if (path === '/api/progress/create' && method === 'POST') return createProgress(env, await readBody(request));
-  if (path === '/api/progress/login'  && method === 'POST') return loginProgress(env, await readBody(request));
+  if (path === '/api/progress/create' && method === 'POST') return createProgress(request, env, await readBody(request));
+  if (path === '/api/progress/login'  && method === 'POST') return loginProgress(request, env, await readBody(request));
 
   const token = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
   if (!token) return fail(401, 'unauthorized');
   const tokenHash = await sha256(token);
   const session = await env.DB
-    .prepare('SELECT student_id FROM progress_sessions WHERE token_hash = ?').bind(tokenHash).first();
+    .prepare('SELECT student_id, last_used FROM progress_sessions WHERE token_hash = ? AND last_used > ?')
+    .bind(tokenHash, Date.now() - SESSION_MS).first();
   if (!session) return fail(401, 'unauthorized');
+  if (session.last_used < Date.now() - DAY_MS) {   // 一天最多更新一次
+    await env.DB.prepare('UPDATE progress_sessions SET last_used = ? WHERE token_hash = ?')
+      .bind(Date.now(), tokenHash).run();
+  }
 
   if (path === '/api/progress/session' && method === 'DELETE') {
     await env.DB.prepare('DELETE FROM progress_sessions WHERE token_hash = ?').bind(tokenHash).run();
@@ -209,36 +255,51 @@ async function handleProgress(request, env, path) {
   return fail(404, 'not found');
 }
 
+async function route(request, env) {
+  const url = new URL(request.url);
+  const { method } = request;
+  const path = url.pathname.replace(/\/+$/, '');
+
+  try {
+    if (path === '/api/reviews/stats' && method === 'GET') return await listStats(env);
+
+    if (path === '/api/progress' || path.startsWith('/api/progress/')) {
+      return await handleProgress(request, env, path);
+    }
+
+    if (path === '/api/reviews') {
+      if (method === 'GET')  return await listCourse(env, url.searchParams.get('course'));
+      if (method === 'POST') return await createReview(env, await readBody(request));
+      return fail(405, 'method not allowed');
+    }
+
+    const m = path.match(/^\/api\/reviews\/([0-9a-f-]{36})$/i);
+    if (m) {
+      if (method === 'PATCH')  return await updateReview(env, m[1], await readBody(request));
+      if (method === 'DELETE') return await deleteReview(env, m[1], await readBody(request));
+      return fail(405, 'method not allowed');
+    }
+
+    return fail(404, 'not found');
+  } catch (err) {
+    console.error(err);
+    return fail(500, 'internal error');
+  }
+}
+
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    const { method } = request;
-    const path = url.pathname.replace(/\/+$/, '');
-
-    try {
-      if (path === '/api/reviews/stats' && method === 'GET') return await listStats(env);
-
-      if (path === '/api/progress' || path.startsWith('/api/progress/')) {
-        return await handleProgress(request, env, path);
-      }
-
-      if (path === '/api/reviews') {
-        if (method === 'GET')  return await listCourse(env, url.searchParams.get('course'));
-        if (method === 'POST') return await createReview(env, await readBody(request));
-        return fail(405, 'method not allowed');
-      }
-
-      const m = path.match(/^\/api\/reviews\/([0-9a-f-]{36})$/i);
-      if (m) {
-        if (method === 'PATCH')  return await updateReview(env, m[1], await readBody(request));
-        if (method === 'DELETE') return await deleteReview(env, m[1], await readBody(request));
-        return fail(405, 'method not allowed');
-      }
-
-      return fail(404, 'not found');
-    } catch (err) {
-      console.error(err);
-      return fail(500, 'internal error');
+    const allowed  = request.headers.get('Origin') === ALLOWED_ORIGIN;
+    const response = request.method === 'OPTIONS'
+      ? new Response(null, { status: 204 })
+      : await route(request, env);
+    response.headers.append('Vary', 'Origin');
+    if (allowed) {
+      response.headers.set('Access-Control-Allow-Origin', ALLOWED_ORIGIN);
+      response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE');
+      response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      response.headers.set('Access-Control-Max-Age', '86400');
     }
+    return response;
   },
 };

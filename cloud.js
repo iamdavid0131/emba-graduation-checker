@@ -1,6 +1,9 @@
-// ── 學號雲端存檔（同源 Cloudflare Worker + D1，見 worker.js）──
+// ── 學號雲端存檔（Cloudflare Worker + D1，見 worker.js）──
 // 裝置只記住學號與登入 token，不儲存 PIN
-const API         = '/api/progress';
+import { API_BASE } from './api-base.js?v=18';
+import { isValidPin, isWeakPin } from './pin.js?v=18';
+
+const API         = `${API_BASE}/api/progress`;
 const ACCOUNT_KEY = 'emba_account';
 const DIRTY_KEY   = 'emba_progress_dirty';   // 有尚未上傳的變更
 
@@ -124,6 +127,7 @@ async function signIn(id, pin, create) {
   setBusy(false);
 
   if (status === 404) {
+    if (isWeakPin(pin)) return message('這個學號還沒有存檔。建立時請換一組不容易猜到的 PIN，不要用連號或重複數字。', true);
     _pending = { id, pin };
     $('acct-create-id').textContent = id;
     $('acct-create').hidden = false;
@@ -131,7 +135,7 @@ async function signIn(id, pin, create) {
   }
   if (status === 401) return message('PIN 不正確，請再試一次。', true);
   if (status === 409) { hideCreate(); return message('這個學號已經有存檔，請輸入原本的 PIN。', true); }
-  if (status === 429) return message('PIN 錯誤次數過多，請 15 分鐘後再試。', true);
+  if (status === 429) return message('嘗試次數過多，請稍後再試（最久 1 小時）。', true);
   if (status !== 200 && status !== 201) return message('連線失敗，請稍後再試。', true);
 
   const same = JSON.stringify(data.data) === JSON.stringify(_hooks.getData());
@@ -173,7 +177,7 @@ export function initCloud(hooks) {
     const id  = $('acct-id').value.trim().toUpperCase();
     const pin = $('acct-pin').value.trim();
     if (!/^[A-Z0-9]{6,12}$/.test(id)) return message('請輸入正確的學號（6–12 碼英數字）。', true);
-    if (!/^\d{6}$/.test(pin))         return message('PIN 必須是 6 位數字。', true);
+    if (!isValidPin(pin))              return message('PIN 必須是 6 位數字。', true);
     signIn(id, pin, false);
   });
   $('acct-form').addEventListener('input', hideCreate);
