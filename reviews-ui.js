@@ -2,14 +2,14 @@ import {
   REQUIRED_COURSES, CORE_COURSES,
   SPECIALTY_COURSES, COMMON_COURSES, COURSE_INSTRUCTORS,
   SCHEDULE, TERM, scheduleHtml, courseTeachers,
-} from './data.js?v=23';
+} from './data.js?v=24';
 import {
   fetchReviewStats, fetchCourseReviews, submitReview,
   deleteReview, updateReview, saveToken, getTokens,
-} from './reviews.js?v=23';
+} from './reviews.js?v=24';
 
 // ── 課程分組 ──────────────────────────────────────────────────
-const GROUPS = [
+const groups = () => [
   { label: '必修科目',  courses: REQUIRED_COURSES.map(c => c.name) },
   { label: '核心科目',  courses: CORE_COURSES },
   ...Object.entries(SPECIALTY_COURSES).map(([t, cs]) => ({
@@ -28,6 +28,7 @@ let _showAllKey    = new Set();  // "courseName|||instructor" → 展開全部
 let _sheet         = null;       // 課程卡目前顯示的課程
 let _loading       = true;
 let _query         = '';
+let _wishState     = () => null; // true/false：是否想修；null：不適用
 let _getTaken      = () => [];   // 使用者已修的課
 let _editingId     = null;  // 正在編輯的評價 id
 
@@ -145,13 +146,13 @@ function instructorSectionHtml(courseName, instructor) {
 }
 
 function courseScheduleHtml(name) {
-  if (!SCHEDULE[name]) {
-    return `<div class="rv-sched rv-sched-none">${TERM} 課表沒有列出這門課</div>`;
-  }
+  const wish = _wishState(name);
   return `
     <div class="rv-sched">
-      <div class="rv-sched-title">${TERM} 開課資訊</div>
-      ${scheduleHtml(name)}
+      ${SCHEDULE[name]
+        ? `<div class="rv-sched-title">${TERM} 開課資訊</div>${scheduleHtml(name)}`
+        : `<p class="rv-sched-none">${TERM} 課表沒有列出這門課</p>`}
+      ${wish === null ? '' : `<button type="button" class="wish-btn" data-wish="${name}" aria-pressed="${wish}">想修</button>`}
     </div>`;
 }
 
@@ -243,7 +244,7 @@ const listSection = (title, courses) => `
 function listHtml() {
   if (_loading) return '<p class="empty">載入評價中…</p>';
 
-  const all = GROUPS.flatMap(g => g.courses.map(name => ({ name, label: g.label })));
+  const all = groups().flatMap(g => g.courses.map(name => ({ name, label: g.label })));
   const q   = _query.toLowerCase();
   if (q) {
     const found = all.filter(c => `${c.name} ${courseTeachers(c.name)}`.toLowerCase().includes(q));
@@ -514,7 +515,8 @@ function bindEvents() {
 }
 
 // ── 初始化（匯出）────────────────────────────────────────────
-export async function initReviews({ getTaken }) {
+export async function initReviews({ getTaken, wishState }) {
+  _wishState = wishState;
   _getTaken = getTaken;
   initSheet();
   document.getElementById('rv-search').addEventListener('input', e => {

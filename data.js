@@ -43,8 +43,14 @@ export const COMMON_COURSES = [
 
 export const REMEDIAL_COURSES = ["經濟學", "統計學", "會計學"];
 
-// ── 本學期開課資訊（115 學年度第二學期，課表更新日期 2026/12/17）──
-export const TERM = "115-2";
+// ── 開課資訊 ──────────────────────────────────────────────────
+// 課表更新日期 2026/12/17。換學期時更新 TERM、DATES、SCHEDULE，
+// 並把所有檔案的 ?v= 版號加一。時間格式固定為「週二 19:15–21:55」，衝堂檢查會用到。
+export const TERM  = "115-2";
+export const DATES = [
+  { label: "網路初選",   start: "2027-02-15T10:00", end: "2027-02-17T08:00" },
+  { label: "網路加退選", start: "2027-02-22T10:00", end: "2027-02-28T08:00" },
+];
 
 const SAT_AM = "週六 09:10–12:00";
 const SAT_PM = "週六 13:10–16:00";
@@ -194,9 +200,35 @@ export const RULES = {
   coreMin:             4,   // 核心最少門數
   specialtyMin:        3,   // 專業最少門數
   creditPerElective:   3,   // 每門選修學分
+  termCap1:           18,   // 第一學期修課學分上限（修業要點第 4 點）
+  termCap2:           15,   // 第二學期修課學分上限
 };
 
 // 搜尋用：歷年與本學期的授課教師
 export function courseTeachers(name) {
   return [...(COURSE_INSTRUCTORS[name] || []), ...(SCHEDULE[name] || []).map(s => s.teachers)].join(" ");
+}
+
+// 學期結束日：第一學期到 1/31，第二學期到 7/31
+export function termEnded(now = new Date()) {
+  const [y, n] = TERM.split("-").map(Number);
+  return now > new Date(`${y + 1912}-${n === 1 ? "01-31" : "07-31"}T23:59:59+08:00`);
+}
+
+// ── 衝堂檢查 ──────────────────────────────────────────────────
+function slot(time) {
+  const day = time?.match(/週([一二三四五六日])/)?.[1];
+  const m   = time?.match(/(\d{1,2}):(\d{2})\D+(\d{1,2}):(\d{2})/);
+  if (day && m) return { day, start: +m[1] * 60 + +m[2], end: +m[3] * 60 + +m[4] };
+  if (day && time.includes("晚")) return { day, start: 18 * 60, end: 22 * 60 };
+  return null;
+}
+
+export const hasKnownTime = name => (SCHEDULE[name] || []).some(r => slot(r.time));
+
+// 每一種班別組合都重疊才算衝堂
+export function clashes(a, b) {
+  const A = (SCHEDULE[a] || []).map(r => slot(r.time)), B = (SCHEDULE[b] || []).map(r => slot(r.time));
+  return A.length > 0 && B.length > 0 &&
+    A.every(x => B.every(y => x && y && x.day === y.day && x.start < y.end && y.start < x.end));
 }

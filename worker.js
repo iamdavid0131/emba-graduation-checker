@@ -2,6 +2,7 @@
 // 只處理 /api/*，其餘靜態檔由 assets 直接回應（見 wrangler.jsonc）
 
 import { isValidPin, isWeakPin } from './pin.js';
+import { TERM, DATES } from './data.js';
 
 // GitHub Pages 版網站也使用這個 API
 const ALLOWED_ORIGIN = 'https://iamdavid0131.github.io';
@@ -102,7 +103,7 @@ const HOUR_MS        = 60 * 60 * 1000;
 const MAX_WRONG_PIN  = 20;   // 每個來源每小時
 const MAX_CREATE     = 60;   // 每個來源每小時（保留全班同時在教室建立的空間）
 const TRACKS         = ['企管', '財金', '會管', '行銷', '科健'];
-const PROGRESS_LISTS = ['required', 'core', 'specialty', 'common', 'remedial'];
+const PROGRESS_LISTS = ['required', 'core', 'specialty', 'common', 'remedial', 'wish'];
 
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 
@@ -268,6 +269,23 @@ async function handleProgress(request, env, path) {
   return fail(404, 'not found');
 }
 
+// 選課日期的行事曆檔（台灣時間轉 UTC）
+function calendar() {
+  const stamp  = d => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
+  const escIcs = v => v.replace(/[\\;,]/g, c => `\\${c}`).replace(/\s+/g, ' ');
+  const events = DATES.flatMap((d, i) => {
+    const start = new Date(`${d.start}:00+08:00`);
+    return ['BEGIN:VEVENT', `UID:${TERM}-${i}@emba-graduation-checker`, `DTSTAMP:${stamp(new Date())}`,
+      `DTSTART:${stamp(start)}`, `DTEND:${stamp(new Date(start.getTime() + 30 * 60000))}`,
+      `SUMMARY:${escIcs(`中興 EMBA ${TERM} ${d.label}開始`)}`,
+      `DESCRIPTION:${escIcs(`到 ${d.end.replace('T', ' ')} 截止`)}`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Reminder', 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT'];
+  });
+  return new Response(
+    ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//emba-graduation-checker//ZH', ...events, 'END:VCALENDAR', ''].join('\r\n'),
+    { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="emba.ics"', 'Cache-Control': 'no-store' } });
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   const { method } = request;
@@ -279,6 +297,8 @@ async function route(request, env) {
     if (path === '/api/progress' || path.startsWith('/api/progress/')) {
       return await handleProgress(request, env, path);
     }
+
+    if (path === '/api/calendar.ics' && method === 'GET') return calendar();
 
     if (path === '/api/reviews') {
       if (method === 'GET')  return await listCourse(env, url.searchParams.get('course'));

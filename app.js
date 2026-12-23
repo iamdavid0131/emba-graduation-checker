@@ -1,11 +1,13 @@
 import {
   TRACKS, REQUIRED_COURSES, CORE_COURSES,
   SPECIALTY_COURSES, COMMON_COURSES, REMEDIAL_COURSES, RULES,
-  NEW_COURSES, SCHEDULE, TERM, courseTeachers,
-} from "./data.js?v=23";
-import { exportInfographic } from "./export.js?v=23";
-import { initReviews, openCourse, ratingText, renderReviews } from "./reviews-ui.js?v=23";
-import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=23";
+  NEW_COURSES, SCHEDULE, TERM, DATES, courseTeachers,
+  termEnded, clashes, hasKnownTime,
+} from "./data.js?v=24";
+import { exportInfographic } from "./export.js?v=24";
+import { initReviews, openCourse, ratingText, renderReviews } from "./reviews-ui.js?v=24";
+import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=24";
+import { API_BASE } from "./api-base.js?v=24";
 
 // ── State ─────────────────────────────────────────────────────
 let state = {
@@ -15,6 +17,7 @@ let state = {
   specialty: new Set(),
   common:    new Set(),
   remedial:  new Set(),
+  wish:      new Set(),   // 想修清單，存成「學期:課名」
   ethicsDone:    false,
   seminarDone:   false,
   certSubmitted: false,
@@ -30,6 +33,7 @@ function serializeState() {
     specialty: [...state.specialty],
     common:    [...state.common],
     remedial:  [...state.remedial],
+    wish:      [...state.wish],
     ethicsDone:    state.ethicsDone,
     seminarDone:   state.seminarDone,
     certSubmitted: state.certSubmitted,
@@ -55,6 +59,7 @@ function setState(d) {
     specialty: set(d?.specialty),
     common:    set(d?.common),
     remedial:  set(d?.remedial),
+    wish:      set(d?.wish),
     ethicsDone:    d?.ethicsDone    === true,
     seminarDone:   d?.seminarDone   === true,
     certSubmitted: d?.certSubmitted === true,
@@ -63,7 +68,7 @@ function setState(d) {
 
 function hasProgress() {
   return !!state.track || state.ethicsDone || state.seminarDone || state.certSubmitted ||
-    ["required", "core", "specialty", "common", "remedial"].some(k => state[k].size);
+    ["required", "core", "specialty", "common", "remedial", "wish"].some(k => state[k].size);
 }
 
 // 以指定進度取代目前畫面（雲端載入、登出、重置）
@@ -180,6 +185,73 @@ function takenNames(tab) {
   return taken.filter(c => c.tab === tab).map(c => c.name);
 }
 
+// ── 想修清單 ──────────────────────────────────────────────────
+const wishKey    = name => `${TERM}:${name}`;
+const isWished   = name => state.wish.has(wishKey(name));
+const canWish    = c => !!c && !!SCHEDULE[c.name] && !isDone(c) && !c.name.startsWith("碩士論文");
+const wishedList = () => COURSES.filter(c => canWish(c) && isWished(c.name));
+
+function toggleWish(name) {
+  const key = wishKey(name);
+  state.wish.has(key) ? state.wish.delete(key) : state.wish.add(key);
+  saveState();
+  render();
+  document.querySelectorAll("[data-wish]").forEach(b =>
+    b.setAttribute("aria-pressed", String(isWished(b.dataset.wish))));
+}
+
+// 假設想修的課都修完，再算一次進度
+function analyzeAfter(courses) {
+  const current = state;
+  state = Object.fromEntries(Object.entries(state).map(([k, v]) => [k, v instanceof Set ? new Set(v) : v]));
+  courses.forEach(c => state[c.tab].add(c.key));
+  const result = analyze();
+  state = current;
+  return result;
+}
+
+function wishHtml() {
+  const list = wishedList();
+  if (!list.length) return "";
+  const after   = analyzeAfter(list);
+  const pairs   = list.flatMap((a, i) => list.slice(i + 1).filter(b => clashes(a.name, b.name)).map(b => [a.name, b.name]));
+  const unknown = list.filter(c => !hasKnownTime(c.name)).map(c => c.name);
+  const credits = list.reduce((n, c) => n + (c.credits ?? RULES.creditPerElective), 0);
+  const cap     = TERM.endsWith("-1") ? RULES.termCap1 : RULES.termCap2;
+  return `
+    <section class="wish">
+      <h3><span>${TERM} 想修</span><span>${list.length} 門，${credits} 學分</span></h3>
+      <ul>${list.map(c => `
+        <li class="${pairs.flat().includes(c.name) ? "is-clash" : ""}">
+          <button type="button" class="wish-open" data-course="${c.name}" aria-haspopup="dialog"><b>${c.name}</b><small>${scheduleText(c.name)}</small></button>
+          <button type="button" class="icon-btn" data-unwish="${c.name}" aria-label="從想修移除 ${c.name}">✕</button>
+        </li>`).join("")}</ul>
+      ${pairs.map(([a, b]) => `<p class="wish-warn">衝堂：${a}、${b}</p>`).join("")}
+      ${credits > cap ? `<p class="wish-warn">超過這學期 ${cap} 學分的上限</p>` : ""}
+      ${unknown.length ? `<p class="wish-note">時間未定，無法檢查衝堂：${unknown.join("、")}</p>` : ""}
+      <p class="wish-after">修完這些：<b>${after.missing.length ? after.headline : "學分修滿"}</b></p>
+    </section>`;
+}
+
+// ── 選課日期 ──────────────────────────────────────────────────
+const showDate = d => dateFmt.format(d).replace("） ", "）");
+const taipei  = s => new Date(`${s}:00+08:00`);
+const dateFmt = new Intl.DateTimeFormat("zh-TW",
+  { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+
+function datesHtml(now = new Date()) {
+  if (termEnded(now)) return `<p class="notice">${TERM} 已經結束，新學期的課表還沒更新。</p>`;
+  const next = DATES.filter(d => taipei(d.end) > now).sort((a, b) => a.start.localeCompare(b.start))[0];
+  if (!next) return "";
+  const open = taipei(next.start) <= now;
+  return `
+    <section class="dates">
+      <div><b>${TERM} ${next.label}${open ? "進行中" : ""}</b>
+        <span>${open ? "" : `${showDate(taipei(next.start))} 開始，`}${showDate(taipei(next.end))} 截止</span></div>
+      ${open ? "" : `<a class="dates-add" href="${API_BASE}/api/calendar.ics">加入行事曆</a>`}
+    </section>`;
+}
+
 // ── 課程清單 ──────────────────────────────────────────────────
 const ui = { tab: "required", query: "", open: false, todo: false, expanded: new Set() };
 
@@ -198,6 +270,7 @@ function courseRow(c) {
           <span class="course-rating" data-rating="${c.name}">${ratingText(c.name)}</span>
         </span>
       </button>
+      ${canWish(c) ? `<button type="button" class="wish-btn" data-wish="${c.name}" aria-pressed="${isWished(c.name)}" aria-label="想修 ${c.name}">想修</button>` : ""}
     </li>`;
 }
 
@@ -246,15 +319,29 @@ function simpleRow(cat, name, label, checked) {
     </label></li>`;
 }
 
+// 口試前三項：說明依 114 學年度聯招群畢業條件明細表
+const ORAL_GUIDE = [
+  { key: "ethicsDone", label: "學術倫理教育",
+    text: "上線修完研究生課程並通過總測驗，下載 6 小時修課證明。申請論文口試前要拿到。",
+    links: [["以「必修學生」登入", "https://ethics-s.moe.edu.tw/login/s/?l=0"], ["查詢自己的身分", "https://ethics.moe.edu.tw/notice/"]] },
+  { key: "seminarDone", label: "論文研討會",
+    text: "口試前要參加，發表論文大綱和前三章。時間由班上統一安排，不能出席要另外申請書面審查。",
+    links: [["EMBA 最新公告", "https://www.emba.nchu.edu.tw/"], ["修業要點", "https://www.emba.nchu.edu.tw/document-detail/0/20/"]] },
+  { key: "certSubmitted", label: "繳交「修課證明」",
+    text: "依班辦公告的格式和期限繳交。口試要在考試日至少 20 天前提出申請，請提早準備。",
+    links: [["寄信問班辦", "mailto:emba@nchu.edu.tw"], ["畢業條件明細表", "https://www.emba.nchu.edu.tw/document/graduation/"]] },
+];
+
 function miscHtml() {
   return `
     <section class="group">
       <h3 class="group-head"><span>申請口試前要完成</span></h3>
-      <ul>
-        ${simpleRow("flag", "ethicsDone", "學術倫理教育", state.ethicsDone)}
-        ${simpleRow("flag", "seminarDone", "論文研討會（發表大綱及前三章）", state.seminarDone)}
-        ${simpleRow("flag", "certSubmitted", "繳交「修課證明」", state.certSubmitted)}
-      </ul>
+      <ul>${ORAL_GUIDE.map(g => `
+        <li class="oral-item">
+          <label class="simple-check"><input type="checkbox" data-tab="flag" data-key="${g.key}" ${state[g.key] ? "checked" : ""}><b>${g.label}</b></label>
+          <div class="oral-guide"><p>${g.text}</p>
+            <p>${g.links.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join("")}</p></div>
+        </li>`).join("")}</ul>
     </section>
     <section class="group">
       <h3 class="group-head group-head-sub"><span>補修科目（被要求才需要，不計入畢業學分）</span></h3>
@@ -288,6 +375,7 @@ function renderCourses() {
     b.classList.toggle("active", b.dataset.tab === ui.tab);
     b.setAttribute("aria-pressed", String(b.dataset.tab === ui.tab));
   });
+  document.querySelector("[data-filter=open]").textContent = `${TERM} 有開`;
   document.querySelectorAll(".chip").forEach(b =>
     b.setAttribute("aria-pressed", String(ui[b.dataset.filter])));
   updateCounts();
@@ -317,13 +405,13 @@ function goCourses(tab, filters = {}) {
 const SUGGEST_LIMIT = 4;
 
 function suggestHtml(r) {
-  if (!r.missing.length) return "";
+  if (!r.missing.length || termEnded()) return "";
   const pools = r.missing.map(m => ({
     ...m,
     courses: COURSES.filter(c => c.tab === m.tab && SCHEDULE[c.name] && !isDone(c)
       && (c.tab !== "specialty" || c.track === state.track)),
   })).filter(p => p.courses.length);
-  if (!pools.length) return `<p class="suggest-none">這學期（${TERM}）沒有開你還缺的課。</p>`;
+  if (!pools.length) return `<p class="suggest-none">${TERM} 沒有開你還缺的課。</p>`;
 
   // 各缺項輪流取課，避免全被第一類佔滿
   const picked = [];
@@ -333,7 +421,7 @@ function suggestHtml(r) {
   const total = pools.reduce((n, p) => n + p.courses.length, 0);
   return `
     <section class="suggest">
-      <h3>這學期開的、你還沒修的</h3>
+      <h3>${TERM} 有開、你還沒修的</h3>
       <ul>${picked.map(c => `
         <li><button type="button" class="suggest-item" data-course="${c.name}" aria-haspopup="dialog">
           <span><b>${c.name}</b><small>${pools.length > 1 ? `${c.label}，` : ""}${scheduleText(c.name)}，${SCHEDULE[c.name].map(x => x.teachers).join("／")}</small></span>
@@ -360,7 +448,7 @@ function render() {
   $("pg-need").textContent = `/ ${r.totalNeed} 學分`;
   $("pg-pct").textContent  = `${r.pct}%`;
   $("pg-fill").style.width = `${r.pct}%`;
-  $("pg-suggest").innerHTML = suggestHtml(r);
+  $("pg-suggest").innerHTML = datesHtml() + wishHtml() + suggestHtml(r);
 
   const row = (tab, ok, label, note, count) => `
     <li><button type="button" data-goto="${tab}" class="${ok ? "" : "is-missing"}">
@@ -440,7 +528,9 @@ function onCheck(e) {
 function onClick(e) {
   const hit = sel => e.target.closest(sel);
   let el;
-  if ((el = hit("[data-course]")) && el.matches(".course-open, .suggest-item, .rv-open")) openCourse(el.dataset.course, { write: "write" in el.dataset });
+  if ((el = hit("[data-course]")) && el.matches(".course-open, .suggest-item, .rv-open, .wish-open")) openCourse(el.dataset.course, { write: "write" in el.dataset });
+  else if ((el = hit("[data-wish]")))   toggleWish(el.dataset.wish);
+  else if ((el = hit("[data-unwish]"))) toggleWish(el.dataset.unwish);
   else if ((el = hit("[data-goto]"))) goCourses(el.dataset.goto);
   else if ((el = hit("[data-more]"))) goCourses(el.dataset.more, { open: true, todo: true });
   else if (hit("[data-pick-track]"))  dialog("track-dialog").showModal();
@@ -469,6 +559,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }, true);
 
   initReviews({
+    wishState: name => {
+      const c = COURSES.find(x => x.name === name);
+      return canWish(c) ? isWished(name) : null;
+    },
     getTaken: () => COURSES.filter(c => isDone(c) && !c.name.startsWith("碩士論文")).map(c => c.name),
   });
   initCloud({
