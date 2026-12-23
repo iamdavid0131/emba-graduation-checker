@@ -1,5 +1,5 @@
 // ── 評價 API（Cloudflare Worker + D1，見 worker.js）──────
-import { API_BASE } from './api-base.js?v=20';
+import { API_BASE } from './api-base.js?v=21';
 
 const API = `${API_BASE}/api/reviews`;
 const HEADERS = { 'Content-Type': 'application/json' };

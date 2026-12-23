@@ -123,6 +123,7 @@ function cleanProgress(d) {
     out[k] = [...new Set(list.filter(v => typeof v === 'string' && v.length <= 100))].slice(0, 100);
   }
   out.ethicsDone    = d?.ethicsDone === true;
+  out.seminarDone   = d?.seminarDone === true;
   out.certSubmitted = d?.certSubmitted === true;
   return out;
 }

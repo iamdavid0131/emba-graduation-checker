@@ -4,10 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>中興EMBA畢業條件 ＆ 課程評價系統</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 
@@ -35,56 +34,17 @@
   <!-- ─── Left column ────────────────────────────────────────── -->
   <aside class="sidebar">
 
-    <!-- Donut chart -->
-    <section class="card chart-card">
-      <h2 class="card-title">整體進度</h2>
-      <div class="donut-wrap">
-        <canvas id="donut-chart"></canvas>
-        <div id="donut-center" class="donut-center">
-          <div class="donut-big">0</div>
-          <div class="donut-sub">/ 48 學分</div>
-        </div>
+    <!-- 畢業進度 -->
+    <section class="card pg-card" id="pg-card">
+      <div class="pg-head">
+        <h2>畢業進度</h2>
+        <p><b id="pg-done">0</b> <span id="pg-need">/ 48 學分</span></p>
       </div>
-    </section>
-
-    <!-- Stat cards -->
-    <div class="stat-row">
-      <div id="card-total" class="stat-card card-neutral">
-        <div class="stat-label">總學分</div>
-        <div class="stat-value">
-          <span id="stat-total-done">0</span>
-          <span class="stat-denom">/ <span id="stat-total-need">48</span></span>
-        </div>
-        <div class="stat-sub" id="stat-pct">0%</div>
-      </div>
-      <div id="card-elec" class="stat-card card-ng">
-        <div class="stat-label">選修學分</div>
-        <div class="stat-value">
-          <span id="stat-elec-done">0</span>
-          <span class="stat-denom">/ <span id="stat-elec-need">36</span></span>
-        </div>
-      </div>
-      <div id="card-courses" class="stat-card card-ng">
-        <div class="stat-label">選修門數</div>
-        <div class="stat-value">
-          <span id="stat-courses-done">0</span>
-          <span class="stat-denom">/ <span id="stat-courses-need">12</span></span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Progress bars -->
-    <section class="card">
-      <h2 class="card-title">分項進度</h2>
-      <p id="elective-summary" class="elective-summary"></p>
-      <p id="elective-note" class="elective-note"></p>
-      <div id="prog-bars"></div>
-    </section>
-
-    <!-- Graduation checklist pills -->
-    <section class="card">
-      <h2 class="card-title">畢業條件檢核</h2>
-      <div id="summary-pills" class="pills-wrap"></div>
+      <div class="pg-track" aria-hidden="true"><div id="pg-fill" class="pg-fill"></div></div>
+      <p id="pg-headline" class="pg-headline" role="status"></p>
+      <ul id="pg-rows" class="pg-rows"></ul>
+      <h3 class="pg-sub">口試前</h3>
+      <ul id="pg-oral" class="pg-oral"></ul>
     </section>
 
   </aside>
@@ -177,6 +137,11 @@
             <span class="check-icon"></span>
             <span class="course-name">學術倫理教育</span>
           </label>
+          <label class="course-item" id="item-seminar">
+            <input type="checkbox" id="cb-seminar" data-cat="seminar">
+            <span class="check-icon"></span>
+            <span class="course-name">論文研討會（發表大綱及前三章）</span>
+          </label>
           <label class="course-item" id="item-cert">
             <input type="checkbox" id="cb-cert" data-cat="cert">
             <span class="check-icon"></span>
@@ -221,10 +186,10 @@
 </dialog>
 
 <footer class="site-footer">
-  <p>依據「畢業條件自我勾稽表」(111.5 版)　／　進度存於本機瀏覽器；使用學號存檔時會同步到雲端</p>
+  <p>依據「畢業條件自我勾稽表」(111.5 版) 及 114 學年度聯招群畢業條件明細表　／　進度存於本機瀏覽器；使用學號存檔時會同步到雲端</p>
   <p class="footer-author">網頁製作：114 財金 陳家祥</p>
 </footer>
 
-<script type="module" src="app.js?v=20"></script>
+<script type="module" src="app.js?v=21"></script>
 </body>
 </html>

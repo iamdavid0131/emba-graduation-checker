@@ -154,91 +154,6 @@ body {
   transform: translateY(-1px);
 }
 
-/* ── Donut ──────────────────────────────────────────────────── */
-.chart-card { text-align: center; }
-.donut-wrap {
-  position: relative; width: 190px; margin: 0 auto;
-}
-.donut-center {
-  position: absolute; inset: 0;
-  display: flex; flex-direction: column;
-  align-items: center; justify-content: center;
-  pointer-events: none;
-}
-.donut-big  { font-size: 2.2rem; font-weight: 800; color: var(--text); }
-.donut-sub  { font-size: .78rem; color: var(--muted); margin-top: -.1rem; }
-
-/* ── Stat cards ─────────────────────────────────────────────── */
-.stat-row { display: grid; grid-template-columns: repeat(3,1fr); gap: .75rem; }
-.stat-card {
-  border-radius: var(--radius);
-  padding: 1rem .85rem;
-  border: 1.5px solid transparent;
-  transition: .2s;
-  position: relative; overflow: hidden;
-}
-.stat-card::after {
-  content: "";
-  position: absolute; top: -18px; right: -18px;
-  width: 60px; height: 60px; border-radius: 50%;
-  opacity: .12;
-}
-.card-neutral { background: linear-gradient(135deg, #eef2ff, #e0e7ff); border-color: #c7d2fe; }
-.card-neutral::after { background: var(--indigo); }
-.card-ok      { background: linear-gradient(135deg, #d1fae5, #a7f3d0); border-color: #6ee7b7; }
-.card-ok::after { background: var(--green); }
-.card-ng      { background: linear-gradient(135deg, #fee2e2, #fecaca); border-color: #fca5a5; }
-.card-ng::after { background: var(--red); }
-.stat-label   { font-size: .7rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: .3rem; }
-.stat-value   { font-size: 1.6rem; font-weight: 800; color: var(--text); line-height: 1; }
-.stat-denom   { font-size: .85rem; font-weight: 400; color: var(--muted); }
-.stat-sub     { font-size: .8rem; color: var(--muted); margin-top: .3rem; font-weight: 600; }
-
-/* ── Progress bars ──────────────────────────────────────────── */
-.prog-row     { margin-bottom: .9rem; }
-.prog-label   { display: flex; justify-content: space-between; font-size: .8rem; margin-bottom: .35rem; color: var(--muted); }
-.prog-track   { height: 10px; background: var(--border); border-radius: 99px; overflow: hidden; }
-.prog-fill    {
-  height: 100%; border-radius: 99px;
-  transition: width .6s cubic-bezier(.4,0,.2,1);
-  background: linear-gradient(90deg, var(--indigo), var(--purple));
-}
-.prog-note    { font-size: .72rem; color: var(--muted); margin-top: .25rem; }
-.prog-gap     {
-  display: inline-block; margin-left: .45rem;
-  font-size: .7rem; font-weight: 700;
-  background: #fee2e2; color: var(--red);
-  padding: .1rem .4rem; border-radius: 5px;
-  vertical-align: middle;
-}
-
-/* ── Pills ──────────────────────────────────────────────────── */
-.pills-wrap { display: flex; flex-wrap: wrap; gap: .5rem; }
-.pill {
-  display: inline-flex; align-items: center; gap: .35rem;
-  font-size: .78rem; font-weight: 700;
-  padding: .35rem .75rem; border-radius: 99px;
-  transition: .15s;
-}
-.pill-ok {
-  background: linear-gradient(135deg, #d1fae5, #a7f3d0);
-  color: #065f46;
-  box-shadow: 0 2px 6px rgba(16,185,129,.2);
-}
-.pill-ng {
-  background: #fee2e2; color: #991b1b;
-}
-
-/* ── Bar chart ──────────────────────────────────────────────── */
-
-/* ── Recommendations ────────────────────────────────────────── */
-.rec-list   { display: flex; flex-wrap: wrap; gap: .6rem; }
-.rec-card   { display: flex; align-items: center; gap: .5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: .45rem .75rem; font-size: .84rem; }
-.rec-tag    { font-size: .7rem; font-weight: 700; padding: .15rem .45rem; border-radius: 6px; white-space: nowrap; }
-.rec-name   { font-weight: 500; }
-.rec-credits{ font-size: .75rem; color: var(--green); font-weight: 700; white-space: nowrap; }
-.rec-empty  { color: var(--green); font-weight: 600; padding: .5rem 0; }
-
 /* ── Tabs ───────────────────────────────────────────────────── */
 .checklist-card { padding: 0; overflow: hidden; }
 .tab-bar {
@@ -492,40 +407,6 @@ body {
     gap: .4rem;
   }
   .track-btn { font-size: .78rem; padding: .45rem .15rem; }
-
-  /* ── Donut ─────────────────────────────────────────────────── */
-  .donut-wrap  { width: 150px; }
-  .donut-big   { font-size: 1.8rem; }
-  .donut-sub   { font-size: .72rem; }
-
-  /* ── Stat cards — 水平捲動 ──────────────────────────────────── */
-  .stat-row {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    gap: .6rem;
-    padding-bottom: .3rem;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-  }
-  .stat-row::-webkit-scrollbar { display: none; }
-  .stat-card {
-    min-width: 108px;
-    flex: 0 0 108px;
-    scroll-snap-align: start;
-    padding: .75rem .65rem;
-  }
-  .stat-value { font-size: 1.45rem; }
-
-  /* ── Progress bars ─────────────────────────────────────────── */
-  .prog-label { font-size: .74rem; gap: .25rem; }
-  .prog-label span:last-child { white-space: nowrap; }
-  .prog-note  { font-size: .68rem; }
-  .prog-gap   { font-size: .65rem; padding: .08rem .3rem; }
-
-  /* ── Pills ─────────────────────────────────────────────────── */
-  .pill { font-size: .72rem; padding: .28rem .55rem; }
-
 
   /* ── Tabs ──────────────────────────────────────────────────── */
   .tab-btn  { padding: .65rem .7rem; font-size: .76rem; }
@@ -945,13 +826,6 @@ mark.rv-hl {
 }
 .track-card .track-btn.active::before { content: "✓ "; }
 
-/* ── 選修結論 ───────────────────────────────────────────────── */
-.elective-note { margin-bottom: 1.1rem; font-size: .8rem; line-height: 1.6; color: var(--muted); }
-.elective-summary {
-  margin-bottom: .6rem; padding: .7rem .85rem; border-radius: 10px;
-  background: #fffbeb; color: #92400e; font-size: .92rem; font-weight: 700;
-}
-.elective-summary.is-complete { background: #d1fae5; color: #065f46; }
 
 /* ── 課程項目：方框勾選、課名開啟課程卡 ─────────────────────── */
 .course-help { padding: .9rem 1.25rem 0; font-size: .82rem; color: var(--muted); }
@@ -1004,3 +878,32 @@ html:has(.course-sheet[open]) { overflow: hidden; }
 .sheet-body input, .sheet-body select, .sheet-body textarea { font-size: 16px; }
 .rv-sched-none { font-size: .82rem; color: var(--muted); }
 @media (max-width: 600px) { .rv-form-row { align-items: stretch; } }
+
+/* ── 畢業進度 ───────────────────────────────────────────────── */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pg-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.pg-head h2 { font-size: 1.1rem; }
+.pg-head p { color: var(--muted); font-size: .9rem; white-space: nowrap; }
+.pg-head b { font-size: 2rem; line-height: 1.2; color: var(--text); }
+.pg-track { height: 12px; margin-top: .5rem; border-radius: 99px; background: var(--border); overflow: hidden; }
+.pg-fill { height: 100%; width: 0; border-radius: 99px; background: var(--indigo); transition: width .4s ease-out; }
+.pg-card.is-complete .pg-fill { background: var(--green); }
+.pg-headline {
+  margin: 1rem 0 .5rem; padding: .75rem .9rem; border-radius: 10px;
+  background: #fffbeb; color: #92400e; font-weight: 700; line-height: 1.5;
+}
+.pg-card.is-complete .pg-headline { background: #d1fae5; color: #065f46; }
+.pg-rows, .pg-oral { list-style: none; }
+.pg-rows li {
+  display: flex; align-items: baseline; gap: .6rem; padding: .65rem 0;
+  border-bottom: 1px solid var(--border); font-size: .94rem;
+}
+.pg-mark { font-weight: 700; color: #047857; }
+.pg-label { flex: 1; }
+.pg-label small { display: block; font-size: .76rem; font-weight: 400; color: var(--muted); }
+.pg-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pg-rows .is-missing, .pg-rows .is-missing .pg-mark { color: #92400e; font-weight: 700; }
+.pg-sub { margin: 1rem 0 .4rem; font-size: .84rem; color: var(--muted); }
+.pg-oral { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; font-size: .9rem; }
+.pg-oral .is-done { color: #047857; }
+@media (prefers-reduced-motion: reduce) { .pg-fill { transition: none; } }
