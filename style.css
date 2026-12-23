@@ -94,6 +94,8 @@ ul { list-style: none; }
 .wish-warn { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: #fee2e2; color: #991b1b; font-size: 14px; font-weight: 700; }
 .wish-note { margin-top: 8px; font-size: 13px; color: var(--muted); }
 .wish-after { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 15px; }
+.wish-over { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #fef3c7; color: #78350f; font-size: 14px; }
+.wish-over p { margin-top: 6px; }
 .wish-btn { align-self: center; min-height: 44px; margin-right: 12px; padding: 0 12px; border: 1.5px solid #c9cedf; border-radius: 12px; background: var(--surface); font-size: 14px; font-weight: 700; white-space: nowrap; }
 .wish-btn[aria-pressed=true] { border-color: var(--indigo); background: var(--indigo); color: #fff; }
 .wish-btn[aria-pressed=true]::before { content: "✓ "; }

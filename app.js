@@ -3,11 +3,11 @@ import {
   SPECIALTY_COURSES, COMMON_COURSES, REMEDIAL_COURSES, RULES,
   NEW_COURSES, SCHEDULE, TERM, DATES, courseTeachers,
   termEnded, clashes, hasKnownTime,
-} from "./data.js?v=25";
-import { exportInfographic } from "./export.js?v=25";
-import { initReviews, openCourse, ratingText, renderReviews } from "./reviews-ui.js?v=25";
-import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=25";
-import { API_BASE } from "./api-base.js?v=25";
+} from "./data.js?v=26";
+import { exportInfographic } from "./export.js?v=26";
+import { initReviews, openCourse, ratingText, renderReviews } from "./reviews-ui.js?v=26";
+import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=26";
+import { API_BASE } from "./api-base.js?v=26";
 
 // ── State ─────────────────────────────────────────────────────
 let state = {
@@ -210,6 +210,21 @@ function analyzeAfter(courses) {
   return result;
 }
 
+// 超過畢業學分才提示超修；論文大家都要修，還沒勾選也先算進去
+function overloadHtml(after) {
+  const thesisLeft = REQUIRED_COURSES
+    .filter(c => c.name.startsWith("碩士論文") && !state.required.has(c.id))
+    .reduce((n, c) => n + c.credits, 0);
+  const total = after.totalDone + thesisLeft;
+  if (total <= after.totalNeed) return "";
+  return `
+      <div class="wish-over">
+        <b>含論文共 ${total} 學分，超過畢業所需的 ${after.totalNeed} 學分</b>
+        <p>超修要填「F3-03 碩專班、碩士班學生互選課申請單」（課務組網頁 → 表格下載 → 學生申請），期限內交到 E 辦和課務組。每學年截止日不同，請看當學期公告。</p>
+        <p>已修滿畢業學分後再加修本系課程，每學分 1,490 元，但不計入畢業學分。</p>
+      </div>`;
+}
+
 function wishHtml() {
   const list = wishedList();
   if (!list.length) return "";
@@ -230,6 +245,7 @@ function wishHtml() {
       ${credits > cap ? `<p class="wish-warn">超過這學期 ${cap} 學分的上限</p>` : ""}
       ${unknown.length ? `<p class="wish-note">時間未定，無法檢查衝堂：${unknown.join("、")}</p>` : ""}
       <p class="wish-after">修完這些：<b>${after.missing.length ? after.headline : "學分修滿"}</b></p>
+      ${overloadHtml(after)}
     </section>`;
 }
 
