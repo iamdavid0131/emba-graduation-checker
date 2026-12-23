@@ -3,11 +3,11 @@ import {
   SPECIALTY_COURSES, COMMON_COURSES, REMEDIAL_COURSES, RULES,
   NEW_COURSES, SCHEDULE, TERM, DATES, courseTeachers,
   termEnded, clashes, hasKnownTime,
-} from "./data.js?v=24";
-import { exportInfographic } from "./export.js?v=24";
-import { initReviews, openCourse, ratingText, renderReviews } from "./reviews-ui.js?v=24";
-import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=24";
-import { API_BASE } from "./api-base.js?v=24";
+} from "./data.js?v=25";
+import { exportInfographic } from "./export.js?v=25";
+import { initReviews, openCourse, ratingText, renderReviews } from "./reviews-ui.js?v=25";
+import { initCloud, queueSync, isSignedIn } from "./cloud.js?v=25";
+import { API_BASE } from "./api-base.js?v=25";
 
 // ── State ─────────────────────────────────────────────────────
 let state = {
@@ -241,14 +241,18 @@ const dateFmt = new Intl.DateTimeFormat("zh-TW",
 
 function datesHtml(now = new Date()) {
   if (termEnded(now)) return `<p class="notice">${TERM} 已經結束，新學期的課表還沒更新。</p>`;
-  const next = DATES.filter(d => taipei(d.end) > now).sort((a, b) => a.start.localeCompare(b.start))[0];
-  if (!next) return "";
-  const open = taipei(next.start) <= now;
+  const list = DATES.filter(d => taipei(d.end) > now).sort((a, b) => a.start.localeCompare(b.start));
+  if (!list.length) return "";
+  const upcoming = list.some(d => taipei(d.start) > now);
   return `
     <section class="dates">
-      <div><b>${TERM} ${next.label}${open ? "進行中" : ""}</b>
-        <span>${open ? "" : `${showDate(taipei(next.start))} 開始，`}${showDate(taipei(next.end))} 截止</span></div>
-      ${open ? "" : `<a class="dates-add" href="${API_BASE}/api/calendar.ics">加入行事曆</a>`}
+      <h3><span>${TERM} 選課日期</span>
+        ${upcoming ? `<a class="dates-add" href="${API_BASE}/api/calendar.ics">加入行事曆</a>` : ""}</h3>
+      <ul>${list.map(d => {
+        const open = taipei(d.start) <= now;
+        return `<li><b>${d.label}${open ? "（進行中）" : ""}</b>
+          <span>${open ? "" : `${showDate(taipei(d.start))} 開始<br>`}${showDate(taipei(d.end))} 截止</span></li>`;
+      }).join("")}</ul>
     </section>`;
 }
 

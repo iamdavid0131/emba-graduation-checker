@@ -79,10 +79,9 @@ ul { list-style: none; }
 
 /* ── 選課日期、想修清單 ─────────────────────────────────────── */
 .dates, .notice { margin-top: 18px; padding: 12px 16px; border-radius: 16px; background: var(--indigo-l); font-size: 15px; }
-.dates { display: flex; align-items: center; gap: 12px; }
-.dates div { flex: 1; min-width: 0; }
-.dates b, .dates span { display: block; }
-.dates span { font-size: 14px; color: var(--muted); }
+.dates h3 { display: flex; align-items: center; justify-content: space-between; min-height: 36px; font-size: 15px; }
+.dates li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #d5d9f7; }
+.dates li span { text-align: right; font-size: 14px; color: var(--muted); }
 .dates-add { min-height: 44px; display: flex; align-items: center; white-space: nowrap; font-weight: 700; color: var(--indigo); }
 .wish { margin-top: 14px; padding: 14px 16px; border: 2px solid #c7cbf5; border-radius: 16px; background: var(--surface); }
 .wish h3 { display: flex; justify-content: space-between; font-size: 15px; padding-bottom: 8px; }
